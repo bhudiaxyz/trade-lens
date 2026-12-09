@@ -1,0 +1,27 @@
+{
+    "name": "trade-lens",
+    "version": "0.1.0",
+    "description": "Explore the markets. Discover the signals. Trade with insight.",
+    "license": "MIT",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "vite --port 5392 --strictPort",
+        "build": "tsc --noEmit && vite build",
+        "typecheck": "tsc --noEmit",
+        "preview": "vite preview --port 5392 --strictPort",
+        "format": "prettier --write \"src/**/*.{ts,css}\" vite.config.ts index.html"
+    },
+    "dependencies": {
+        "three": "^0.185.1"
+    },
+    "devDependencies": {
+        "@types/three": "^0.185.4",
+        "prettier": "^3.9.10",
+        "typescript": "^5.9.3",
+        "vite": "^8.2.2"
+    },
+    "allowScripts": {
+        "fsevents@2.3.3": true
+    }
+}
