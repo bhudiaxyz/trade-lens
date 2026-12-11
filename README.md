@@ -18,7 +18,7 @@ Trade Lens is a stock market trading and analysis tool. Today it keeps your watc
 - Search a shared catalogue of stocks and indices by symbol or name, and add them to a watchlist.
 - Remove an instrument from a watchlist without losing it from the catalogue.
 - Add your name to your account, under Settings. It's private to you.
-- Dark or Light theme, the default chart range and the default indicators, under Settings. Your choices are remembered on this device.
+- Dark or Light theme, the default chart range and the default indicators, under Settings. Your choices are saved to your account, so they follow you to other devices.
 - Works on desktop and phone, and can be installed as an app from the browser.
 
 Your watchlists are private: only you can see or change them once signed in.

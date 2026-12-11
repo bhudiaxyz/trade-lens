@@ -1,19 +1,19 @@
--- Trade Lens: a shared catalogue of instruments (stocks, indices, funds, ...), each user's profile (their name), and
--- their named watchlists of instruments. Supabase (PostgreSQL) only.
+-- Trade Lens: a shared catalogue of instruments (stocks, indices, funds, ...), each user's profile (their name) and
+-- preferences (theme, chart defaults), and their named watchlists of instruments. Supabase (PostgreSQL) only.
 --
 -- instrument is shared reference data with no owner: every signed-in user reads all of it and may add instruments
 -- that are missing, but only the service role (SQL editor, data imports) corrects or deletes them.
--- user_profile, watchlist and watchlist_item belong to the signed-in user (auth.uid()), and row-level security
--- limits reads and writes to their own rows. The browser ships the public anon key, so these grants and policies are
--- the only thing between it and the data: here anon gets nothing (db/supabase-anon.sql then opens instrument, and
--- only instrument, to reads).
+-- user_profile, user_preference, watchlist and watchlist_item belong to the signed-in user (auth.uid()), and
+-- row-level security limits reads and writes to their own rows. The browser ships the public anon key, so these
+-- grants and policies are the only thing between it and the data: here anon gets nothing (db/supabase-anon.sql then
+-- opens instrument, and only instrument, to reads).
 --
 -- Run in the Supabase SQL editor. Re-runnable. Then add trade_lens under Project Settings > Data API >
 -- Exposed schemas, or the REST API answers 406.
 --
 -- A user follows an instrument by putting it in a watchlist; removing it deletes only the watchlist_item row.
 -- Deleting a watchlist, or (service role) an instrument, cascades to its items. Deleting an account removes its
--- profile, and with it the watchlists.
+-- profile, and with it the preferences and watchlists.
 
 BEGIN;
 
@@ -58,6 +58,24 @@ CREATE TRIGGER trade_lens_new_user AFTER INSERT ON auth.users
 
 -- Accounts made before the trigger existed.
 INSERT INTO trade_lens.user_profile (user_id) SELECT id FROM auth.users ON CONFLICT (user_id) DO NOTHING;
+
+
+-- A user's settings that follow them between devices, one row per named preference ('theme', 'chart-range', ...).
+-- The app decides the names and what the values mean; here they're only bounded. Same rules as user_profile: the
+-- user reads and sets their own, can't delete them (they go with the account), and the timestamps are the
+-- database's.
+CREATE TABLE IF NOT EXISTS trade_lens.user_preference (
+    user_id          UUID NOT NULL DEFAULT auth.uid() REFERENCES trade_lens.user_profile (user_id) ON DELETE CASCADE,
+    preference       TEXT NOT NULL CHECK (preference ~ '^[a-z][a-z0-9-]{0,63}$'),
+    preference_value TEXT NOT NULL CHECK (length(preference_value) <= 1000),
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, preference)
+);
+
+DROP TRIGGER IF EXISTS user_preference_updated_at ON trade_lens.user_preference;
+CREATE TRIGGER user_preference_updated_at BEFORE UPDATE ON trade_lens.user_preference
+    FOR EACH ROW EXECUTE FUNCTION trade_lens.touch_updated_at();
 
 
 CREATE TABLE IF NOT EXISTS trade_lens.instrument (
@@ -123,8 +141,8 @@ CREATE INDEX IF NOT EXISTS watchlist_item_instrument ON trade_lens.watchlist_ite
 REVOKE ALL ON SCHEMA trade_lens FROM anon;
 REVOKE ALL ON ALL TABLES IN SCHEMA trade_lens FROM anon;
 GRANT USAGE ON SCHEMA trade_lens TO authenticated;
-REVOKE ALL ON trade_lens.instrument, trade_lens.watchlist, trade_lens.watchlist_item, trade_lens.user_profile
-    FROM authenticated;
+REVOKE ALL ON trade_lens.instrument, trade_lens.watchlist, trade_lens.watchlist_item, trade_lens.user_profile,
+    trade_lens.user_preference FROM authenticated;
 GRANT SELECT, INSERT ON trade_lens.instrument TO authenticated;
 GRANT SELECT, INSERT, DELETE ON trade_lens.watchlist, trade_lens.watchlist_item TO authenticated;
 GRANT UPDATE (name) ON trade_lens.watchlist TO authenticated;  -- renaming is the only update
@@ -132,11 +150,16 @@ GRANT UPDATE (name) ON trade_lens.watchlist TO authenticated;  -- renaming is th
 -- deleted only with the account, and the timestamps are the database's own.
 GRANT SELECT, INSERT (first_name, last_name), UPDATE (first_name, last_name) ON trade_lens.user_profile
     TO authenticated;
+-- Likewise preferences: added and their values changed, never deleted or moved to another name or user. (So the
+-- app can't use PostgREST's upsert, which also sets preference on conflict.)
+GRANT SELECT, INSERT (preference, preference_value), UPDATE (preference_value) ON trade_lens.user_preference
+    TO authenticated;
 -- Trigger functions only: nobody calls these directly.
 REVOKE ALL ON FUNCTION trade_lens.touch_updated_at(), trade_lens.create_user_profile() FROM PUBLIC, anon, authenticated;
 
 ALTER TABLE trade_lens.instrument     ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trade_lens.user_profile   ENABLE ROW LEVEL SECURITY;
+ALTER TABLE trade_lens.user_preference ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trade_lens.watchlist      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trade_lens.watchlist_item ENABLE ROW LEVEL SECURITY;
 
@@ -146,6 +169,9 @@ CREATE POLICY "catalogue" ON trade_lens.instrument FOR ALL TO authenticated USIN
 -- (select auth.uid()) rather than auth.uid(): evaluated once per query, not once per row.
 DROP POLICY IF EXISTS "own row" ON trade_lens.user_profile;
 CREATE POLICY "own row" ON trade_lens.user_profile FOR ALL TO authenticated
+    USING (user_id = (SELECT auth.uid())) WITH CHECK (user_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "own rows" ON trade_lens.user_preference;
+CREATE POLICY "own rows" ON trade_lens.user_preference FOR ALL TO authenticated
     USING (user_id = (SELECT auth.uid())) WITH CHECK (user_id = (SELECT auth.uid()));
 DROP POLICY IF EXISTS "own rows" ON trade_lens.watchlist;
 DROP POLICY IF EXISTS "own rows" ON trade_lens.watchlist_item;

@@ -90,6 +90,26 @@ export type Database = {
                 Update: { first_name?: string | null; last_name?: string | null };
                 Relationships: [];
             };
+            user_preference: {
+                Row: {
+                    user_id: string;
+                    preference: string;
+                    preference_value: string;
+                    created_at: string;
+                    updated_at: string;
+                };
+                Insert: { preference: string; preference_value: string }; // user_id defaults to auth.uid()
+                Update: { preference_value?: string };
+                Relationships: [
+                    {
+                        foreignKeyName: "user_preference_user_id_fkey";
+                        columns: ["user_id"];
+                        isOneToOne: false;
+                        referencedRelation: "user_profile";
+                        referencedColumns: ["user_id"];
+                    },
+                ];
+            };
         };
         Views: { [_ in never]: never };
         Functions: { [_ in never]: never };

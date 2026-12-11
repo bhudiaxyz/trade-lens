@@ -1,4 +1,4 @@
--- Drops the trade_lens schema: every watchlist table (db/schema.sql), all their data, indexes, grants and policies,
+-- Drops the trade_lens schema: every table (db/schema.sql: the catalogue, profiles, preferences and watchlists), all their data, indexes, grants and policies,
 -- so the database can be rebuilt from scratch: run this, then db/schema.sql, db/seed.sql and db/supabase-anon.sql.
 -- Nothing outside the schema is touched (auth.users stays).
 -- IRREVERSIBLE: there is no undo. On Supabase, check the project before running it.
