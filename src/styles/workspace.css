@@ -251,19 +251,29 @@
 }
 
 .quote-row .id .symbol {
+    display: flex;
+    align-items: center;
+    min-width: 0;
     font-size: 1.02rem;
 }
 
 .signal-tag {
-    margin-left: 0.45rem;
-    padding: 0.05rem 0.4rem;
-    border: 1px solid var(--rule-hover);
-    border-radius: 999px;
-    color: var(--text);
-    font-size: 0.72rem;
-    font-weight: 500;
-    vertical-align: 0.1em;
+    margin-left: 0.4rem;
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.signal-tag .mark-up {
+    color: var(--mark-up);
+}
+
+.signal-tag .mark-down {
+    color: var(--mark-down);
 }
 
 .quote-row .id .name {

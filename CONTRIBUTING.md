@@ -15,7 +15,7 @@ Technical design and contributor notes for Trade Lens. `README.md` stays user-fa
 ## 1. Goals
 
 - Follow instruments: a shared catalogue of stocks, indices and other instruments, and for each user a private profile and named watchlists.
-- Analyse them: market data and indicators (sections 3 to 5); signals aren't built yet.
+- Analyse them: market data, indicators and signals (sections 3 to 5).
 - A static site: TypeScript and Vite in the browser, Supabase for sign-in and storage, deployed to GitHub Pages. The only server code is one Supabase Edge Function, `market`, which fetches prices (section 3).
 
 ## 2. Architecture
@@ -40,6 +40,7 @@ src/
     market.ts             prices, through the market function, with a one-minute cache
   analysis/
     indicators.ts         moving averages, Bollinger Bands, RSI, MACD, volatility
+    signals.ts            crosses of those indicators, and volume spikes
   ui/
     dom.ts                el() and svg() element builders, error messages
     format.ts             price, currency, percent, number and date formatting
@@ -118,7 +119,7 @@ Writes the policies refuse to a signed-in user fail with error `42501` on insert
 
 Prices come from the `market` Edge Function (`src/supabase/functions/market`). It runs server-side because data sources don't send CORS headers and Yahoo's stats need a cookie. Supabase verifies the caller's JWT, so only signed-in users can call it. It takes a POST with one of:
 
-- `{ instruments: InstrumentRef[] }` (at most 50): today's quote and 1-day series for each, `null` where the source has nothing. Used by the watchlist rows.
+- `{ instruments: InstrumentRef[], range? }` (at most 50): today's quote and the series for `range` (default 1d) for each, `null` where the source has nothing. Used by the watchlist rows: 1d for the prices and sparklines, and 6mo once per list for the signal tags. A function deployed before `range` was accepted ignores it and answers with 1-day series; the rows then skip the tags rather than read signals off intraday bars.
 - `{ instrument: InstrumentRef, range }`: today's quote, the series for `range` (1d, 5d, 1mo, 6mo, ytd, 1y, 5y, max) and stats. Used by the instrument panel.
 
 Either can name a `provider`; the default is the `MARKET_PROVIDER` secret, else `yahoo`. Responses are cached per function instance for 60 seconds, and the browser caches quotes for a minute too.
@@ -139,21 +140,31 @@ The seed's instrument detail columns (`isin`, `currency`, `country`, `sector`, `
 - MACD: 12- and 26-bar EMAs, a 9-bar signal line and a histogram. Each EMA is seeded with its period's simple average.
 - Volatility: the 20-bar sample standard deviation of log returns, annualised in percent. For intraday bars that's √(bars per trading day × 252); for longer bars, √(bars per year), from the time they cover.
 
-Checked against StockCharts' worked RSI example (70.53) and cases with known answers (flat and steadily rising prices); that check isn't in the repo. _TODO: signal definitions._
+Checked against StockCharts' worked RSI example (70.53) and cases with known answers (flat and steadily rising prices); that check isn't in the repo.
+
+`src/analysis/signals.ts` finds signals: bars where something crossed, each with the way it went (up or down). They describe what happened, not what will; nothing is labelled bullish or bearish.
+
+- Moving averages: SMA 20 crossing SMA 50 (up is a golden cross, down a death cross).
+- MACD crossing its signal line.
+- RSI going above 70 (overbought) or below 30 (oversold). Coming back out isn't a signal.
+- A close going above the upper Bollinger Band or below the lower one. Coming back inside isn't a signal.
+- Volume at least 2× its average over the 20 bars before (up or down by that bar's close against the one before).
+
+A cross needs the two sides to have differed before: a line that sits exactly on the other, then leaves it, doesn't count. Checked against series with known answers (a slide then a rally gives one golden cross; a rise then a fall gives RSI into overbought once and no signal on the way back); that check isn't in the repo either.
 
 ## 5. Rendering
 
 Charts are plain SVG (`ui/charts/`), coloured by `--chart-up` and `--chart-down`:
 
 - The sparkline in each watchlist row: today's closes, with a dotted line at the previous close.
-- The price chart in the instrument panel: closes with a faded area, price gridlines and time labels suited to the range. Volume bars, moving averages and Bollinger Bands are drawn on it when switched on, with a legend in the top left. RSI, MACD and volatility each get a pane underneath, with the same left and right margins so the time axes line up. Indicator lines use `--study-a`, `--study-b` and `--study-c`, which keep clear of amber and of green and red. Over 1D it also shows the previous close. Over 1D it's coloured by the move since yesterday's close; over any other range, by the move across the range. Hovering over the price chart or a pane (or dragging sideways on a phone) marks the nearest bar with a dashed line and a dot on each line, and shows its values in the top-right corner, coloured and ordered like the legend: the date, then the close (labelled "Close"), Bollinger Bands (upper / mid / lower) and the moving averages on the price chart, or the pane's lines (RSI; MACD and signal; volatility). Values still warming up show "—". The date is `DD MMM YY` (`chartDate` in `ui/format.ts`, English months whatever the locale), with the time added for intraday bars, on the exchange's clock. `hoverReadout` in `ui/charts/shared.ts` draws it for every chart.
+- The price chart in the instrument panel: closes with a faded area, price gridlines and time labels suited to the range. Volume bars, moving averages and Bollinger Bands are drawn on it when switched on, with a legend in the top left. RSI, MACD and volatility each get a pane underneath, with the same left and right margins so the time axes line up. Indicator lines use `--study-a`, `--study-b` and `--study-c`, which keep clear of amber and of green and red. With Signals on, each signal is a triangle at its bar, ▲ under the line for an upward cross and ▼ over it for a downward one, in `--mark-up` and `--mark-down`: a green and a red that differ from the price line's, outlined in the panel colour so they show on it. The hover readout names any signal on the hovered bar on a second line. Over 1D it also shows the previous close. Over 1D it's coloured by the move since yesterday's close; over any other range, by the move across the range. Hovering over the price chart or a pane (or dragging sideways on a phone) marks the nearest bar with a dashed line and a dot on each line, and shows its values in the top-right corner, coloured and ordered like the legend: the date, then the close (labelled "Close"), Bollinger Bands (upper / mid / lower) and the moving averages on the price chart, or the pane's lines (RSI; MACD and signal; volatility). Values still warming up show "—". The date is `DD MMM YY` (`chartDate` in `ui/format.ts`, English months whatever the locale), with the time added for intraday bars, on the exchange's clock. `hoverReadout` in `ui/charts/shared.ts` draws it for every chart.
 
 _TODO: three.js scene and other visualisations._ three.js is installed but not used yet.
 
 ## 6. UI
 
-- **Screens.** Signed out: the splash (`ui/sign-in.ts`, a candlestick chart drawn as SVG from a seeded random walk, so it's the same every load and needs no image file) with the title and the email and password sign-in centred on it. Signed in: a top bar (wordmark, then the Settings cog and Sign out on the right), watchlists down the side (a tab strip under 760 px), and catalogue search above the selected list's quote rows. Each row shows the symbol and name, today's sparkline, the price and the day's move; prices refresh every minute while the tab is visible. Choosing a row opens the instrument panel beside the rows, or in place of them at 1180 px and under. The panel shows the price and move, a chart with range buttons and indicator toggles, and the stats the source has. The History toggle adds a table of the range's bars, newest first: close, change and volume.
-- **Theme.** All colours are CSS variables on `:root` in `src/styles/theme.css`, redefined under `:root[data-theme="light"]`. Dark is the default. Navy-slate surfaces, one amber accent (`--signal`) for actions; green and red (`--up`, `--down`) are kept for price direction. Focus rings use `--focus`, which darkens in the light theme so it stays visible on white. Type is IBM Plex Sans (Google Fonts) with tabular numerals.
+- **Screens.** Signed out: the splash (`ui/sign-in.ts`, a candlestick chart drawn as SVG from a seeded random walk, so it's the same every load and needs no image file) with the title and the email and password sign-in centred on it. Signed in: a top bar (wordmark, then the Settings cog and Sign out on the right), watchlists down the side (a tab strip under 760 px), and catalogue search above the selected list's quote rows. Each row shows the symbol and name, today's sparkline, the price and the day's move; prices refresh every minute while the tab is visible. A row with a signal in its last five daily bars gets a tag after the symbol: the signal's code and an arrow for the latest one (`BB▼`, `MA▲`), every one of them with its date in the tooltip, and the latest in words for screen readers. The tags are worked out once per list, as daily signals change once a day. Choosing a row opens the instrument panel beside the rows, or in place of them at 1180 px and under. The panel shows the price and move, a chart with range buttons and indicator toggles, and the stats the source has. The History toggle adds a table of the range's bars, newest first: close, change and volume. An open panel refreshes its quote and chart every minute too, quietly: the chart isn't dimmed, and a failed refresh leaves the last prices up.
+- **Theme.** All colours are CSS variables on `:root` in `src/styles/theme.css`, redefined under `:root[data-theme="light"]`. Dark is the default. Navy-slate surfaces, one amber accent (`--signal`) for actions; green and red are kept for direction: price moves (`--up`, `--down`) and signal markers (`--mark-up`, `--mark-down`). Focus rings use `--focus`, which darkens in the light theme so it stays visible on white. Type is IBM Plex Sans (Google Fonts) with tabular numerals.
 - **Settings.** `ui/settings.ts` is a native `<dialog>` (`showModal()` traps focus, closes on Escape and returns focus). It shows who is signed in (name and email), the theme, the default chart range and the default indicators. **Edit name** (or **Add your name**) opens the Account dialog, an `ask()` with first and last name; the profile is read each time Settings opens. The theme is saved in localStorage as `trade-lens:theme`; an inline script in `index.html` applies it before first paint so a light page never flashes dark. The range is saved as `trade-lens:chart-range` (default 1Y) and is the range the instrument panel opens on. The default indicators are saved as `trade-lens:chart-studies`, a comma-separated list (default: volume only). The toggles on a chart change only that view, not the defaults. Changing the defaults redraws an open chart straight away: Settings fires `trade-lens:studies-changed` on `window`, and the open panel's listener follows it; the listener is removed when the panel closes.
 - **Emblem and icons.** The emblem is a lens over three candlesticks in an uptrend. `ui/emblem.ts` draws it inline, coloured by the theme; `public/icon.svg` is the same mark with fixed colours on a navy tile. `apple-touch-icon.png` (180 px, the one size iOS needs), `icon-192.png` and `icon-512.png` are rendered from `icon.svg` and must be re-rendered when it changes; `manifest.webmanifest` lists them.
 - **Accessibility.** Plain buttons, forms and labels; text inserted with `textContent` only (`ui/dom.ts`); status messages in `role="status"` regions; focus returns to the list after re-renders; the splash's price line doesn't animate under `prefers-reduced-motion`.

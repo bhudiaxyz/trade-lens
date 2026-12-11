@@ -8,9 +8,11 @@ Trade Lens is a stock market trading and analysis tool. Today it keeps your watc
 
 - Sign in with your email and password.
 - Create, rename and delete watchlists.
-- See each instrument's price, today's move and a sparkline, refreshed every minute.
+- See each instrument's price, today's move and a sparkline, refreshed every minute, as is an open chart.
 - Open an instrument for its price chart (1D to MAX) and key stats such as market cap, P/E and dividend.
 - Add moving averages, Bollinger Bands, volume, RSI, MACD and volatility to a chart, or show its price and volume history as a table.
+- See signals on the chart: moving-average and MACD crossovers, RSI going overbought or oversold, closes outside the Bollinger Bands and unusual volume. Watchlist rows are tagged when one happened in the last week.
+- Hover over a chart for each bar's date, close and indicator values.
 - Search a shared catalogue of stocks and indices by symbol or name, and add them to a watchlist.
 - Remove an instrument from a watchlist without losing it from the catalogue.
 - Add your name to your account, under Settings. It's private to you.
@@ -19,7 +21,7 @@ Trade Lens is a stock market trading and analysis tool. Today it keeps your watc
 
 Your watchlists are private: only you can see or change them once signed in.
 
-Market data comes from Yahoo Finance's unofficial endpoints. It may be delayed, incomplete or unavailable, and isn't investment advice.
+Market data comes from Yahoo Finance's unofficial endpoints. It may be delayed, incomplete or unavailable. Signals describe what prices did, not what they'll do. Nothing here is investment advice.
 
 ## Getting started
 

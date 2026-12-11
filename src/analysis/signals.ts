@@ -76,20 +76,11 @@ export function signalLabel(s: Signal): string {
     }
 }
 
-// A few words for a watchlist row's tag.
-export function signalShort(s: Signal): string {
-    const [low, high] = RSI_BANDS;
-    const up = s.dir === "up";
-    switch (s.kind) {
-        case "ma":
-            return up ? "Golden cross" : "Death cross";
-        case "macd":
-            return `MACD ${up ? "▲" : "▼"}`;
-        case "rsi":
-            return up ? `RSI > ${high}` : `RSI < ${low}`;
-        case "bollinger":
-            return up ? "Above band" : "Below band";
-        case "volume":
-            return `Vol ${(s.ratio ?? VOLUME_SPIKE).toFixed(1)}×`;
-    }
-}
+// A watchlist row tag's code; the way the cross went is shown beside it.
+export const SIGNAL_CODES: Record<SignalKind, string> = {
+    ma: "MA",
+    macd: "MACD",
+    rsi: "RSI",
+    bollinger: "BB",
+    volume: "Vol",
+};

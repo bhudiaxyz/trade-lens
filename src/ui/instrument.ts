@@ -8,6 +8,7 @@ import { getDetail, QUOTE_TTL_MS, type DetailResponse, type Range } from "../dat
 import { INDICATORS, PANE_STUDIES, RANGE_LABELS, STUDY_LABELS } from "./chart-options";
 import { studyPane } from "./charts/panes";
 import { priceChart } from "./charts/price";
+import { linkHover } from "./charts/shared";
 import { moveBadge } from "./charts/sparkline";
 import { el, errorText } from "./dom";
 import { change, currencyLabel, direction, marketTime, percent, price } from "./format";
@@ -64,6 +65,7 @@ export function renderInstrument(
     );
     const quoteBox = el("div", { class: "quote" }, el("p", { class: "status" }, "Loading prices…"));
     const chartBox = el("div", { class: "chart-box" });
+    linkHover(chartBox);
     const historyBox = el("div", { class: "history" });
     const statsBox = el("div", { class: "stats" });
     const status = el("p", { class: "status", role: "status", "aria-live": "polite" });

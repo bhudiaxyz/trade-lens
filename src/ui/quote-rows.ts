@@ -4,7 +4,7 @@
 
 import type { Client } from "../data/supabase";
 import { getQuotes, type Range } from "../data/market";
-import { signalLabel, signalShort, signals } from "../analysis/signals";
+import { SIGNAL_CODES, signalLabel, signals } from "../analysis/signals";
 import type { InstrumentSummary, Watchlist } from "../data/watchlists";
 import { isIntraday, points } from "./charts/shared";
 import { moveBadge, sparkline } from "./charts/sparkline";
@@ -104,7 +104,16 @@ export function quoteRows(
             if (!recent.length) return;
             const when = chartDate(d.quote.timezone ?? undefined, false);
             const latest = recent[recent.length - 1];
-            slot.tag.textContent = signalShort(latest) + (recent.length > 1 ? ` +${recent.length - 1}` : "");
+            // Short on screen; screen readers get the latest signal in words instead of a triangle.
+            slot.tag.replaceChildren(
+                el(
+                    "span",
+                    { "aria-hidden": "true" },
+                    SIGNAL_CODES[latest.kind],
+                    el("span", { class: `mark-${latest.dir}` }, latest.dir === "up" ? "▲" : "▼")
+                ),
+                el("span", { class: "visually-hidden" }, `Signal: ${signalLabel(latest)}`)
+            );
             slot.tag.title = recent.map((s) => `${when(pts[s.i].t)}: ${signalLabel(s)}`).join("\n");
             slot.tag.hidden = false;
         });

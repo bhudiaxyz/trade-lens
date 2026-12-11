@@ -12,6 +12,7 @@ export const LEFT = 58; // room for price labels
 export const RIGHT = 12;
 export const BAR_FILL = 0.7; // a volume or histogram bar's share of its slot
 const DAY_S = 86_400; // bars closer than this are intraday, so their dates carry the time
+const HOVER = "trade-lens:hover"; // CustomEvent<number | null>: the pointer's clientX, or null when it leaves
 
 export type Point = { t: number; c: number; v: number };
 export type Reading = { dots: [string, number | null][]; text: [string, string][]; note?: string }; // see hoverReadout
@@ -107,7 +108,8 @@ export const barDate = (pts: Point[], timeZone: string | undefined): ((unix: num
 
 // The bar under the pointer: a dashed rule from top to bottom, a dot at each [css class, y] (none where y is null),
 // and [css class, text] pieces in the top-right corner (the legend has the top-left), with an optional note under
-// them. The listeners live on the chart element, so they go when a redraw replaces it.
+// them. It follows HOVER events (see linkHover), so charts on one time axis move together; the listener lives on the
+// chart element, so it goes when a redraw replaces it.
 export function hoverReadout(
     root: SVGSVGElement,
     n: number,
@@ -123,9 +125,9 @@ export function hoverReadout(
     const group = svg("g", { visibility: "hidden" }, rule, dots, text, note);
     root.append(group);
 
-    const show = (event: PointerEvent) => {
+    const show = (clientX: number) => {
         const box = root.getBoundingClientRect();
-        const sx = ((event.clientX - box.left) / box.width) * W; // the viewBox keeps the aspect, so x scales alone
+        const sx = ((clientX - box.left) / box.width) * W; // the viewBox keeps the aspect, so x scales alone
         const i = Math.min(n - 1, Math.max(0, Math.round(((sx - LEFT) / (W - LEFT - RIGHT)) * (n - 1))));
         const px = x(i);
         const r = read(i);
@@ -140,7 +142,20 @@ export function hoverReadout(
         note.textContent = r.note ?? "";
         group.setAttribute("visibility", "visible");
     };
-    root.addEventListener("pointermove", show);
-    root.addEventListener("pointerdown", show);
-    root.addEventListener("pointerleave", () => group.setAttribute("visibility", "hidden"));
+    root.addEventListener(HOVER, (event) => {
+        const clientX = (event as CustomEvent<number | null>).detail;
+        if (clientX == null) group.setAttribute("visibility", "hidden");
+        else show(clientX);
+    });
+}
+
+// Passes the pointer over `box` to every chart in it: they share W, LEFT and RIGHT, so one clientX is the same bar
+// in each. Call once per box; the charts inside can be replaced freely.
+export function linkHover(box: HTMLElement): void {
+    const send = (clientX: number | null) => {
+        for (const chart of box.children) chart.dispatchEvent(new CustomEvent(HOVER, { detail: clientX }));
+    };
+    box.addEventListener("pointermove", (event) => send(event.clientX));
+    box.addEventListener("pointerdown", (event) => send(event.clientX));
+    box.addEventListener("pointerleave", () => send(null));
 }
