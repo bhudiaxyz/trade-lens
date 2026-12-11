@@ -5,10 +5,23 @@ import type { Series } from "../../data/market";
 import { barsPerYear, type Line, macd, PERIODS, rsi, RSI_BANDS, volatility } from "../../analysis/indicators";
 import type { PaneStudy } from "../chart-options";
 import { svg } from "../dom";
-import { barDate, barWidth, empty, hoverReadout, LEFT, legend, path, points, RIGHT, ticks, W, xAxis } from "./shared";
+import {
+    barDate,
+    barWidth,
+    empty,
+    hoverReadout,
+    LEFT,
+    legend,
+    path,
+    points,
+    RIGHT,
+    ticks,
+    TOP,
+    W,
+    xAxis,
+} from "./shared";
 
 const H = 120;
-const TOP = 22; // room for the legend
 const BOTTOM = 8;
 const PAD = 0.1; // headroom, as a share of the values' span
 const VOLATILITY_TICKS = 3;

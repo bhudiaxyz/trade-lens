@@ -14,19 +14,24 @@ export const PERIODS = {
 } as const;
 export const RSI_BANDS = [30, 70] as const; // oversold, overbought
 
+export const DAY_S = 86_400; // seconds in a day
 const TRADING_DAYS = 252;
-const DAY = 86_400; // seconds
+const INTRADAY_GAP = 0.9; // bars closer than this many days, on average, are intraday (daily bars skip weekends)
 
 // Bars per year, for annualising volatility: intraday bars by how many fall in a trading day, longer bars by the
 // span they cover.
+// Whether bars are shorter than a day: by their average spacing, so a gap (a weekend, a holiday) doesn't decide it.
+export function isIntraday(times: number[]): boolean {
+    return times.length > 1 && (times[times.length - 1] - times[0]) / (times.length - 1) < DAY_S * INTRADAY_GAP;
+}
+
 export function barsPerYear(times: number[]): number {
     if (times.length < 2) return TRADING_DAYS;
-    const span = times[times.length - 1] - times[0];
-    if (span / (times.length - 1) < DAY * 0.9) {
-        const days = new Set(times.map((t) => Math.floor(t / DAY))).size;
+    if (isIntraday(times)) {
+        const days = new Set(times.map((t) => Math.floor(t / DAY_S))).size;
         return (times.length / days) * TRADING_DAYS;
     }
-    return (times.length - 1) / (span / (365.25 * DAY));
+    return (times.length - 1) / ((times[times.length - 1] - times[0]) / (365.25 * DAY_S));
 }
 
 export function sma(closes: number[], n: number): Line {
@@ -119,4 +124,25 @@ export function volatility(closes: number[], perYear: number, n: number = PERIOD
 
 function stdev(values: number[], mean: number, divisor = values.length): number {
     return Math.sqrt(values.reduce((a, v) => a + (v - mean) ** 2, 0) / divisor);
+}
+
+// Another instrument's closes on these bars, scaled to start at the first close they share: on one axis, the gap
+// between the two lines is the relative performance. Each bar takes the other's latest close at or before it; daily
+// and longer bars match by UTC day, as markets open at different hours. `base` is the first shared bar.
+export function rebase(
+    times: number[],
+    closes: number[],
+    otherTimes: number[],
+    otherCloses: number[]
+): { line: Line; base: number } {
+    const at = isIntraday(times) ? (t: number) => t : (t: number) => Math.floor(t / DAY_S);
+    let j = -1;
+    const raw = times.map((t) => {
+        while (j + 1 < otherTimes.length && at(otherTimes[j + 1]) <= at(t)) j++;
+        return j >= 0 ? otherCloses[j] : null;
+    });
+    const base = raw.findIndex((v) => v != null);
+    const from = base >= 0 ? raw[base] : null;
+    const line = raw.map((v) => (v == null || from == null ? null : (closes[base] * v) / from));
+    return { line, base: Math.max(0, base) };
 }

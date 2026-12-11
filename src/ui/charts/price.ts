@@ -3,7 +3,7 @@
 // Bands and signal markers when those studies are on; and a benchmark, rebased to the first close, when one is chosen.
 
 import type { Range, Series } from "../../data/market";
-import { bollinger, PERIODS, sma } from "../../analysis/indicators";
+import { bollinger, PERIODS, rebase, sma } from "../../analysis/indicators";
 import { type Signal, signalLabel, signals } from "../../analysis/signals";
 import type { Study } from "../chart-options";
 import { svg } from "../dom";
@@ -16,21 +16,18 @@ import {
     legend,
     path,
     barDate,
-    DAY_S,
-    isIntraday,
-    type Point,
     hoverReadout,
     type Reading,
     points,
     RIGHT,
     ticks,
     timeLabel,
+    TOP,
     W,
     xAxis,
 } from "./shared";
 
 const H = 320;
-const TOP = 22; // room for the legend
 const BOTTOM = 28; // room for time labels
 const VOLUME_H = 46; // volume band, inside the plot's bottom
 const PAD = 0.08; // headroom above and below the prices, as a share of their span
@@ -73,7 +70,15 @@ export function priceChart(
           )
         : [];
     const marksAt = new Map<number, Signal[]>();
-    const bench = opts.compare ? rebased(pts, points(opts.compare.series)) : null;
+    const other = opts.compare ? points(opts.compare.series) : null;
+    const bench = other
+        ? rebase(
+              pts.map((p) => p.t),
+              closes,
+              other.map((p) => p.t),
+              other.map((p) => p.c)
+          )
+        : null;
     for (const m of marks) marksAt.set(m.i, [...(marksAt.get(m.i) ?? []), m]);
 
     // The scale covers the prices and anything drawn over them.
@@ -220,20 +225,4 @@ export function priceChart(
     });
     root.setAttribute("aria-label", `Price from ${opts.label(closes[0])} to ${opts.label(closes[closes.length - 1])}`);
     return root;
-}
-
-// The benchmark's closes on the instrument's bars, scaled so both start at the instrument's first shared close:
-// drawn on the same axis, the gap between the lines is the relative performance. Each bar takes the benchmark's
-// latest close at or before it; daily and longer bars match by UTC day, as markets open at different hours.
-function rebased(pts: Point[], other: Point[]): { line: (number | null)[]; base: number } {
-    const at = isIntraday(pts) ? (t: number) => t : (t: number) => Math.floor(t / DAY_S);
-    let j = -1;
-    const raw = pts.map((p) => {
-        while (j + 1 < other.length && at(other[j + 1].t) <= at(p.t)) j++;
-        return j >= 0 ? other[j].c : null;
-    });
-    const base = raw.findIndex((v) => v != null);
-    const from = base >= 0 ? raw[base] : null;
-    const line = raw.map((v) => (v == null || from == null ? null : (pts[base].c * v) / from));
-    return { line, base: Math.max(0, base) };
 }

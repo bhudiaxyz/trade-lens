@@ -1,7 +1,6 @@
 // The signed-in view: the user's watchlists down the side, the selected one's instruments as quote rows with a
 // catalogue search to add to it, and the instrument panel for the selected row. Every change re-reads the
-// watchlists from the database. The URL carries the open list and instrument (?list=2&symbol=AVGO:NASDAQ), so they
-// can be bookmarked, and Back and Forward step through them.
+// watchlists from the database. The URL carries the open list and instrument (url.ts).
 
 import type { Client } from "../data/supabase";
 import {
@@ -19,13 +18,9 @@ import {
 import { QUOTE_TTL_MS } from "../data/market";
 import { ask } from "./dialog";
 import { el, errorText } from "./dom";
-import { venue } from "./format";
 import { renderInstrument } from "./instrument";
 import { quoteRows, type QuoteRows } from "./quote-rows";
-
-const LIST_PARAM = "list"; // a watchlist id
-const SYMBOL_PARAM = "symbol"; // venue(): symbol and exchange
-const BASE_TITLE = document.title; // index.html's, read before any view changes it
+import { placeInUrl, writePlace } from "./url";
 
 export function mountWatchlists(root: HTMLElement, db: Client): void {
     let lists: Watchlist[] = [];
@@ -54,29 +49,15 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
 
     const selected = () => lists.find((list) => list.id === selectedId) ?? null;
 
-    // The URL and title follow the selection: `push` for the user's own moves, so Back undoes them; otherwise the
-    // current entry is corrected in place. Other parameters are left alone.
-    function writeUrl(push: boolean): void {
+    // The URL follows the selection (url.ts): `push` for the user's own moves, replace for corrections.
+    const writeUrl = (push: boolean): void => {
         const list = selected();
-        const item = list?.items.find((i) => i.id === selectedInstrumentId) ?? null;
-        const params = new URLSearchParams(location.search);
-        if (list) params.set(LIST_PARAM, String(list.id));
-        else params.delete(LIST_PARAM);
-        if (item) params.set(SYMBOL_PARAM, venue(item));
-        else params.delete(SYMBOL_PARAM);
-        const query = params.toString().replaceAll("%3A", ":"); // legal in a query, and easier to read
-        const url = `${location.pathname}${query ? `?${query}` : ""}${location.hash}`;
-        document.title = [item?.symbol, list?.name, BASE_TITLE].filter(Boolean).join(" – ");
-        if (url === `${location.pathname}${location.search}${location.hash}`) return;
-        if (push) history.pushState(null, "", url);
-        else history.replaceState(null, "", url);
-    }
+        writePlace({ list, item: list?.items.find((i) => i.id === selectedInstrumentId) ?? null }, push);
+    };
 
-    // Shows what the URL names: on start-up, and on Back and Forward. Anything it names that isn't there (another
-    // user's list, a removed instrument) falls back to the first list, or to the list without a panel.
+    // Shows what the URL names: on start-up, and on Back and Forward.
     function readUrl(): void {
-        const params = new URLSearchParams(location.search);
-        const list = lists.find((l) => String(l.id) === params.get(LIST_PARAM)) ?? lists[0] ?? null;
+        const { list, item } = placeInUrl(lists);
         if (list && list.id !== selectedId) {
             selectedId = list.id;
             results = [];
@@ -84,7 +65,6 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
             renderNav();
             renderView();
         }
-        const item = list?.items.find((i) => venue(i) === params.get(SYMBOL_PARAM)) ?? null;
         if (list && item && item.id !== selectedInstrumentId) openInstrument(list, item);
         else if (!item && selectedInstrumentId != null) closeInstrument();
         writeUrl(false);
@@ -349,8 +329,7 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
         } catch (error) {
             status.textContent = errorText(error);
         }
-        const wanted = new URLSearchParams(location.search).get(LIST_PARAM);
-        selectedId = lists.find((l) => String(l.id) === wanted)?.id ?? selectedId;
+        selectedId = placeInUrl(lists).list?.id ?? null;
         renderNav();
         renderView();
         readUrl();

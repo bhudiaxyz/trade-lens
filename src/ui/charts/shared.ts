@@ -2,7 +2,7 @@
 // follow the theme.
 
 import type { Range, Series } from "../../data/market";
-import type { Line } from "../../analysis/indicators";
+import { isIntraday, type Line } from "../../analysis/indicators";
 import { svg } from "../dom";
 import { chartDate, type Direction } from "../format";
 
@@ -11,7 +11,8 @@ export const W = 800;
 export const LEFT = 58; // room for price labels
 export const RIGHT = 12;
 export const BAR_FILL = 0.7; // a volume or histogram bar's share of its slot
-export const DAY_S = 86_400; // bars closer than this are intraday, so their dates carry the time
+export const TOP = 22; // the legend's row, above every chart's plot
+const LEGEND_Y = 14; // its baseline
 const HOVER = "trade-lens:hover"; // CustomEvent<number | null>: the pointer's clientX, or null when it leaves
 
 export type Point = { t: number; c: number; v: number };
@@ -89,7 +90,7 @@ export function path(line: Line, x: (i: number) => number, y: (v: number) => num
 
 // A row of coloured labels in the top-left corner: [css class, text] each.
 export function legend(root: SVGSVGElement, items: [string, string][]): void {
-    const text = svg("text", { class: "legend", x: LEFT + 6, y: 14 });
+    const text = svg("text", { class: "legend", x: LEFT + 6, y: LEGEND_Y });
     items.forEach(([cls, label], i) => text.append(svg("tspan", { class: cls, dx: i ? 14 : 0 }, label)));
     root.append(text);
 }
@@ -100,11 +101,9 @@ export function empty(root: SVGSVGElement, H: number, message: string): SVGSVGEl
     return root;
 }
 
-export const isIntraday = (pts: Point[]): boolean => pts.length > 1 && pts[1].t - pts[0].t < DAY_S;
-
 // The hover readout's date for a chart's bars: with the time when the bars are intraday.
 export const barDate = (pts: Point[], timeZone: string | undefined): ((unix: number) => string) =>
-    chartDate(timeZone, isIntraday(pts));
+    chartDate(timeZone, isIntraday(pts.map((p) => p.t)));
 
 // The bar under the pointer: a dashed rule from top to bottom, a dot at each [css class, y] (none where y is null),
 // and [css class, text] pieces in the top-right corner (the legend has the top-left), with an optional note under
@@ -120,8 +119,8 @@ export function hoverReadout(
 ): void {
     const rule = svg("line", { class: "hover-rule", y1: top, y2: bottom });
     const dots = svg("g", {});
-    const text = svg("text", { class: "legend hover-label", x: W - RIGHT, y: 14, "text-anchor": "end" });
-    const note = svg("text", { class: "legend hover-note", x: W - RIGHT - 4, y: top + 14, "text-anchor": "end" });
+    const text = svg("text", { class: "legend hover-label", x: W - RIGHT, y: LEGEND_Y, "text-anchor": "end" });
+    const note = svg("text", { class: "legend hover-note", x: W - RIGHT - 4, y: top + LEGEND_Y, "text-anchor": "end" });
     const group = svg("g", { visibility: "hidden" }, rule, dots, text, note);
     root.append(group);
 

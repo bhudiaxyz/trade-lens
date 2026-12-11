@@ -1,12 +1,11 @@
 // The instrument panel's tables, each built from market data alone: the key stats grid and the price history.
 
-import type { DetailResponse, Range } from "../data/market";
+import { isIntraday } from "../analysis/indicators";
+import type { DetailResponse } from "../data/market";
 import { el } from "./dom";
 import { change, compact, date, direction, marketTime, percent } from "./format";
 
 type Money = (v: number | null | undefined) => string;
-
-const INTRADAY: readonly Range[] = ["1d", "5d", "1mo"]; // ranges whose bars are shorter than a day
 
 // Three columns of label and value, as finance sites lay them out; rows the source doesn't have are left out.
 export function statsGrid(d: DetailResponse, money: Money): HTMLElement[] {
@@ -45,9 +44,9 @@ export function statsGrid(d: DetailResponse, money: Money): HTMLElement[] {
 }
 
 // Each bar of the range, newest first: when, close, change on the bar before, volume. Scrolls inside its box.
-export function historyTable(d: DetailResponse, range: Range, money: Money): HTMLElement {
+export function historyTable(d: DetailResponse, money: Money): HTMLElement {
     const tz = d.quote.timezone;
-    const when = INTRADAY.includes(range) ? (t: number) => marketTime(t, tz) : (t: number) => date(t, tz ?? undefined);
+    const when = isIntraday(d.series.t) ? (t: number) => marketTime(t, tz) : (t: number) => date(t, tz ?? undefined);
     const rows: HTMLTableRowElement[] = [];
     let prev: number | null = null;
     d.series.t.forEach((t, i) => {

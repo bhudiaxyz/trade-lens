@@ -230,7 +230,7 @@ export function renderInstrument(
             }),
             ...PANE_STUDIES.filter((s) => studies.has(s)).map((s) => studyPane(d.series, s, d.quote.timezone))
         );
-        historyBox.replaceChildren(...(studies.has("history") ? [historyTable(d, range, money(d))] : []));
+        historyBox.replaceChildren(...(studies.has("history") ? [historyTable(d, money(d))] : []));
     }
 
     // The panel's prices refresh with the watchlist's, while the tab is visible.

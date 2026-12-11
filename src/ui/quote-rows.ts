@@ -4,9 +4,10 @@
 
 import type { Client } from "../data/supabase";
 import { getQuotes, type Range } from "../data/market";
+import { isIntraday } from "../analysis/indicators";
 import { SIGNAL_CODES, signalLabel, signals } from "../analysis/signals";
 import type { InstrumentSummary, Watchlist } from "../data/watchlists";
-import { isIntraday, points } from "./charts/shared";
+import { points } from "./charts/shared";
 import { moveBadge, sparkline } from "./charts/sparkline";
 import { el, errorText } from "./dom";
 import { chartDate, direction, percent, price } from "./format";
@@ -96,7 +97,7 @@ export function quoteRows(
         slots.forEach((slot, n) => {
             const d = daily[n];
             const pts = d ? points(d.series) : [];
-            if (!d || pts.length < 2 || isIntraday(pts)) return;
+            if (!d || pts.length < 2 || isIntraday(pts.map((p) => p.t))) return;
             const recent = signals(
                 pts.map((p) => p.c),
                 pts.map((p) => p.v)
