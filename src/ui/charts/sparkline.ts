@@ -1,5 +1,6 @@
 // The small graphics of a watchlist row: today's sparkline and the move badge (also used by the instrument panel).
 
+import { invLerp, lerp } from "../../core/math";
 import type { Series } from "../../data/market";
 import { el, svg } from "../dom";
 import type { Direction } from "../format";
@@ -18,8 +19,8 @@ export function sparkline(series: Series, previousClose: number | null, dir: Dir
     const values = pts.map((p) => p.c).concat(previousClose ?? []);
     const lo = Math.min(...values);
     const hi = Math.max(...values);
-    const y = (v: number) => PAD + (H - 2 * PAD) * (hi === lo ? 0.5 : 1 - (v - lo) / (hi - lo));
-    const x = (i: number) => (i / (pts.length - 1)) * (W - PAD);
+    const y = (v: number) => lerp(H - PAD, PAD, hi === lo ? 0.5 : invLerp(lo, hi, v));
+    const x = (i: number) => lerp(0, W - PAD, i / (pts.length - 1));
 
     const line = pts.map((p, i) => `${x(i).toFixed(1)},${y(p.c).toFixed(1)}`).join(" ");
     const [defs, fill] = fade(dir);

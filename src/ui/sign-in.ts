@@ -2,6 +2,7 @@
 // sign-in centred on it) and the signed-in top bar with Settings and Sign out.
 
 import type { User } from "@supabase/supabase-js";
+import { clamp, rng } from "../core/math";
 import type { Client } from "../data/supabase";
 import { el, errorText, svg } from "./dom";
 import { wordmark } from "./emblem";
@@ -12,16 +13,6 @@ import { settingsButton } from "./settings";
 const W = 1600;
 const H = 900;
 const CANDLES = 64;
-
-// mulberry32: a small seeded generator, for a stable picture.
-function rng(seed: number): () => number {
-    return () => {
-        seed = (seed + 0x6d2b79f5) | 0;
-        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
 
 function splashChart(): SVGSVGElement {
     const root = svg("svg", {
@@ -44,7 +35,7 @@ function splashChart(): SVGSVGElement {
     const candles = svg("g", { class: "candles" });
     for (let i = 0; i < CANDLES; i++) {
         const open = close;
-        close = Math.min(H * 0.82, Math.max(H * 0.2, open - 5 + (random() - 0.5) * 70));
+        close = clamp(open - 5 + (random() - 0.5) * 70, H * 0.2, H * 0.82);
         const high = Math.min(open, close) - random() * 30;
         const low = Math.max(open, close) + random() * 30;
         const x = i * step + step / 2;

@@ -5,6 +5,7 @@
 import type { Range, Series } from "../../data/market";
 import { bollinger, PERIODS, rebase, sma } from "../../analysis/indicators";
 import { type Signal, signalLabel, signals } from "../../analysis/signals";
+import { invLerp, lerp } from "../../core/math";
 import type { Study } from "../chart-options";
 import { svg } from "../dom";
 import { type Direction, percent } from "../format";
@@ -94,7 +95,7 @@ export function priceChart(
     lo -= pad;
     hi += pad;
     const plotB = H - BOTTOM;
-    const y = (v: number) => TOP + (plotB - TOP) * (1 - (v - lo) / (hi - lo));
+    const y = (v: number) => lerp(plotB, TOP, invLerp(lo, hi, v));
     const x = xAxis(pts.length);
 
     for (const v of ticks(lo, hi, PRICE_TICKS)) {

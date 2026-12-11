@@ -3,6 +3,7 @@
 
 import type { Series } from "../../data/market";
 import { barsPerYear, type Line, macd, PERIODS, rsi, RSI_BANDS, volatility } from "../../analysis/indicators";
+import { invLerp, lerp } from "../../core/math";
 import type { PaneStudy } from "../chart-options";
 import { svg } from "../dom";
 import {
@@ -73,7 +74,7 @@ export function studyPane(series: Series, study: PaneStudy, timeZone: string | n
         hi += pad;
         if (study === "volatility") guides = ticks(lo, hi, VOLATILITY_TICKS);
     }
-    const y = (v: number) => TOP + (H - TOP - BOTTOM) * (1 - (v - lo) / (hi - lo));
+    const y = (v: number) => lerp(H - BOTTOM, TOP, invLerp(lo, hi, v));
     const x = xAxis(pts.length);
 
     for (const g of guides) {

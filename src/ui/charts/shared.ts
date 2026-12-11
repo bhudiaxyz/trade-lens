@@ -4,6 +4,7 @@
 import type { Range, Series } from "../../data/market";
 
 import { isIntraday, type Line } from "../../analysis/indicators";
+import { clamp, invLerp, lerp } from "../../core/math";
 
 import { svg } from "../dom";
 
@@ -46,7 +47,7 @@ export function points(series: Series): Point[] {
 export const xAxis =
     (n: number) =>
     (i: number): number =>
-        LEFT + (i / Math.max(1, n - 1)) * (W - LEFT - RIGHT);
+        lerp(LEFT, W - RIGHT, i / Math.max(1, n - 1));
 
 export const barWidth = (n: number): number => Math.max(1, ((W - LEFT - RIGHT) / n) * BAR_FILL);
 // gradient ids must be unique per document
@@ -140,7 +141,7 @@ export function hoverReadout(
     const show = (clientX: number) => {
         const box = root.getBoundingClientRect();
         const sx = ((clientX - box.left) / box.width) * W; // the viewBox keeps the aspect, so x scales alone
-        const i = Math.min(n - 1, Math.max(0, Math.round(((sx - LEFT) / (W - LEFT - RIGHT)) * (n - 1))));
+        const i = clamp(Math.round(invLerp(LEFT, W - RIGHT, sx) * (n - 1)), 0, n - 1);
         const px = x(i);
         const r = read(i);
         rule.setAttribute("x1", String(px));
