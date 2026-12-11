@@ -30,7 +30,12 @@ Instructions for coding agents working in this repository. Explicit user instruc
 - Keep accessibility: focus indicators, labels, keyboard navigation and `prefers-reduced-motion`.
 - Insert names and labels with `textContent`, never raw HTML.
 - Pop-ups use `ask()` (`src/ui/dialog.ts`) or a styled `<dialog>`, never `alert`, `confirm` or `prompt`.
-- File layout: the header comment, the imports, then constants, then types, then exported variables and functions, in that order.
+- File layout, in this order:
+  1. The header comment, then the imports (and re-exports).
+  2. Constants, exported and not (including exported values such as a client or a provider object).
+  3. Types, exported and not, followed by any constants that need them (typed with, or built from, a type in the same file).
+  4. Functions: non-exported helpers first, then exported functions (`const` arrow functions count as functions).
+  Statements that run when the module loads (`Deno.serve`, `main.ts`'s start-up) come last.
 - Name a value once when more than one module relies on it (see `CONTRIBUTING.md` "2. Architecture").
 - Don't add, remove or upgrade dependencies unless the task needs it.
 

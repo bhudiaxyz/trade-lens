@@ -6,10 +6,15 @@
 import type { InstrumentRef, MarketProvider, Quote, Range, Series, Stats } from "./types.ts";
 
 const CHART = "https://query1.finance.yahoo.com/v8/finance/chart/";
+
 const SUMMARY = "https://query2.finance.yahoo.com/v10/finance/quoteSummary/";
+
 const CRUMB = "https://query2.finance.yahoo.com/v1/test/getcrumb";
+
 const COOKIE_PAGE = "https://fc.yahoo.com";
+
 const UA = { "user-agent": "Mozilla/5.0 (compatible; TradeLens/0.1)" };
+
 const SYMBOL = /^[A-Z0-9^.=\-]{1,20}$/;
 
 const INTERVAL: Record<Range, string> = {
@@ -23,33 +28,7 @@ const INTERVAL: Record<Range, string> = {
     max: "1mo",
 };
 
-// Yahoo's payloads are unversioned, so every field is read through these and checked.
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
-const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
-const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
-
 let session: { cookie: string; crumb: string; at: number } | null = null;
-
-async function yahooSession(): Promise<{ cookie: string; crumb: string } | null> {
-    if (session && Date.now() - session.at < 30 * 60_000) return session;
-    const page = await fetch(COOKIE_PAGE, { headers: UA, redirect: "manual" });
-    await page.body?.cancel();
-    const cookie = page.headers
-        .getSetCookie()
-        .map((c) => c.split(";")[0])
-        .join("; ");
-    if (!cookie) return null;
-    const res = await fetch(CRUMB, { headers: { ...UA, cookie } });
-    const crumb = (await res.text()).trim();
-    if (!res.ok || !crumb || crumb.includes("<")) {
-        console.warn(`yahoo crumb: HTTP ${res.status}`);
-        return null;
-    }
-    session = { cookie, crumb, at: Date.now() };
-    return session;
-}
 
 export const yahoo: MarketProvider = {
     id: "yahoo",
@@ -133,3 +112,33 @@ export const yahoo: MarketProvider = {
         };
     },
 };
+
+// Yahoo's payloads are unversioned, so every field is read through these and checked.
+type Obj = Record<string, unknown>;
+
+const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
+
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+async function yahooSession(): Promise<{ cookie: string; crumb: string } | null> {
+    if (session && Date.now() - session.at < 30 * 60_000) return session;
+    const page = await fetch(COOKIE_PAGE, { headers: UA, redirect: "manual" });
+    await page.body?.cancel();
+    const cookie = page.headers
+        .getSetCookie()
+        .map((c) => c.split(";")[0])
+        .join("; ");
+    if (!cookie) return null;
+    const res = await fetch(CRUMB, { headers: { ...UA, cookie } });
+    const crumb = (await res.text()).trim();
+    if (!res.ok || !crumb || crumb.includes("<")) {
+        console.warn(`yahoo crumb: HTTP ${res.status}`);
+        return null;
+    }
+    session = { cookie, crumb, at: Date.now() };
+    return session;
+}

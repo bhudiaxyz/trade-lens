@@ -1,8 +1,6 @@
 // Technical indicators over a run of closes (oldest first, no gaps). Each returns one value per input, null until
 // it has enough history; an indicator over a short range is blank at the start, as on any charting site.
 
-export type Line = (number | null)[];
-
 // The usual settings, as charting sites default them; the chart labels are built from these.
 export const PERIODS = {
     smaFast: 20,
@@ -12,11 +10,21 @@ export const PERIODS = {
     bollinger: { n: 20, k: 2 },
     volatility: 20,
 } as const;
-export const RSI_BANDS = [30, 70] as const; // oversold, overbought
 
-export const DAY_S = 86_400; // seconds in a day
+export const RSI_BANDS = [30, 70] as const;
+// oversold, overbought
+
+export const DAY_S = 86_400;
+// seconds in a day
 const TRADING_DAYS = 252;
-const INTRADAY_GAP = 0.9; // bars closer than this many days, on average, are intraday (daily bars skip weekends)
+
+const INTRADAY_GAP = 0.9;
+export type Line = (number | null)[];
+
+function stdev(values: number[], mean: number, divisor = values.length): number {
+    return Math.sqrt(values.reduce((a, v) => a + (v - mean) ** 2, 0) / divisor);
+}
+// bars closer than this many days, on average, are intraday (daily bars skip weekends)
 
 // Bars per year, for annualising volatility: intraday bars by how many fall in a trading day, longer bars by the
 // span they cover.
@@ -120,10 +128,6 @@ export function volatility(closes: number[], perYear: number, n: number = PERIOD
         const w = r.slice(i - n + 1, i + 1);
         return stdev(w, w.reduce((a, b) => a + b, 0) / n, n - 1) * Math.sqrt(perYear) * 100;
     });
-}
-
-function stdev(values: number[], mean: number, divisor = values.length): number {
-    return Math.sqrt(values.reduce((a, v) => a + (v - mean) ** 2, 0) / divisor);
 }
 
 // Another instrument's closes on these bars, scaled to start at the first close they share: on one axis, the gap

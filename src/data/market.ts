@@ -2,7 +2,9 @@
 // and response types are the function's own (_shared/market/types.ts), so the two sides can't drift apart.
 
 import type { Client } from "./supabase";
+
 import type { Instrument } from "./watchlists";
+
 import {
     type DetailResponse,
     type InstrumentRef,
@@ -17,11 +19,17 @@ import {
 } from "../supabase/functions/_shared/market/types";
 
 export type { DetailResponse, Quote, Range, Series, Stats };
+
 export { QUOTE_TTL_MS };
 
 export type Priced = { quote: Quote; series: Series };
 
 type Ref = Pick<Instrument, "symbol" | "symbol_alt" | "exchange" | "kind">;
+
+// The quote and price series (today's, unless `range`) for each instrument, in the same order; null where the source
+// has nothing.
+// Cached for a minute, matching the function's own cache, so switching watchlists doesn't refetch.
+const recent = new Map<string, { at: number; value: Priced | null }>();
 
 const ref = (i: Ref): InstrumentRef => ({
     symbol: i.symbol,
@@ -37,10 +45,6 @@ async function call<T>(db: Client, body: MarketRequest): Promise<T> {
     return data;
 }
 
-// The quote and price series (today's, unless `range`) for each instrument, in the same order; null where the source
-// has nothing.
-// Cached for a minute, matching the function's own cache, so switching watchlists doesn't refetch.
-const recent = new Map<string, { at: number; value: Priced | null }>();
 const key = (i: Ref, range: Range) => `${i.symbol}|${i.exchange}|${range}`;
 
 export async function getQuotes(db: Client, instruments: Ref[], range: Range = "1d"): Promise<(Priced | null)[]> {

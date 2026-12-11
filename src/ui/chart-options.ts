@@ -15,6 +15,7 @@ export const RANGE_LABELS: readonly [Range, string][] = [
 ];
 
 export type Study = "ma" | "bollinger" | "volume" | "signals" | "rsi" | "macd" | "volatility" | "history";
+
 export type PaneStudy = Extract<Study, "rsi" | "macd" | "volatility">;
 
 export const STUDY_LABELS: readonly [Study, string][] = [

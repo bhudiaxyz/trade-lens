@@ -1,5 +1,6 @@
 // DOM helpers used across the UI: el() and svg() element builders, and errorText() for user-facing messages.
 
+const SVG_NS = "http://www.w3.org/2000/svg";
 type Attrs = Record<string, string>;
 
 // Text goes in with textContent only, never as HTML.
@@ -13,8 +14,6 @@ export function el<K extends keyof HTMLElementTagNameMap>(
     for (const child of children) node.append(typeof child === "string" ? document.createTextNode(child) : child);
     return node;
 }
-
-const SVG_NS = "http://www.w3.org/2000/svg";
 
 // The SVG counterpart of el(); attribute values may be numbers.
 export function svg<K extends keyof SVGElementTagNameMap>(

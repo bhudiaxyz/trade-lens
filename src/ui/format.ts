@@ -1,10 +1,12 @@
 // Number and date formatting for prices and stats. Numbers use the browser's locale.
 
-export type Direction = "up" | "down" | "flat";
-
-const FLAT_BELOW = 0.00005; // a move under 0.005% rounds to 0.00%, so it shows as flat
+const FLAT_BELOW = 0.00005;
+// a move under 0.005% rounds to 0.00%, so it shows as flat
 
 const SYMBOLS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£", JPY: "¥", CAD: "C$", AUD: "A$", HKD: "HK$" };
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export type Direction = "up" | "down" | "flat";
 
 const fixed = (v: number, digits = 2) =>
     v.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -65,8 +67,6 @@ export function date(unix: number | null | undefined, timeZone?: string): string
         timeZone,
     });
 }
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // "12 Dec 26", or "12 Dec 26 14:35" with the time, on the exchange's clock. Fixed English months, so the format
 // is the same in every locale (en-GB's own short September is "Sept").

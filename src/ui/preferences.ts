@@ -3,20 +3,26 @@
 // reads them here.
 
 import type { Range } from "../data/market";
+
 import { INDICATORS, RANGE_LABELS, type Study } from "./chart-options";
 
-export type Theme = "dark" | "light";
-
-const THEME_KEY = "trade-lens:theme"; // also read by the inline script in index.html, before first paint
+const THEME_KEY = "trade-lens:theme";
+// also read by the inline script in index.html, before first paint
 const RANGE_KEY = "trade-lens:chart-range";
+
 const STUDIES_KEY = "trade-lens:chart-studies";
-const COMPARE_KEY = "trade-lens:chart-compare"; // a catalogue instrument id
+
+const COMPARE_KEY = "trade-lens:chart-compare";
+// a catalogue instrument id
 
 const DEFAULT_RANGE: Range = "1y";
+
 const DEFAULT_STUDIES: readonly Study[] = ["volume"];
 
 // Fired on window when the default indicators change, so an open chart can follow.
 export const STUDIES_CHANGED = "trade-lens:studies-changed";
+
+export type Theme = "dark" | "light";
 
 // localStorage can be blocked (private mode, policy); preferences then apply until the page is reloaded.
 function load(key: string): string | null {

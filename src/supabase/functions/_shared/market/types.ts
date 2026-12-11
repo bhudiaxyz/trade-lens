@@ -3,10 +3,10 @@
 
 // Limits both sides rely on: the function refuses larger batches, and caches (as does the browser) for this long.
 export const MAX_INSTRUMENTS = 50;
+
 export const QUOTE_TTL_MS = 60_000;
 
 export type Range = "1d" | "5d" | "1mo" | "6mo" | "ytd" | "1y" | "5y" | "max";
-export const RANGES: readonly Range[] = ["1d", "5d", "1mo", "6mo", "ytd", "1y", "5y", "max"];
 
 // How the app identifies an instrument (trade_lens.instrument); each provider maps it to its own symbol.
 export interface InstrumentRef {
@@ -65,7 +65,9 @@ export interface MarketProvider {
 // Requests and responses of the `market` function.
 export type MarketRequest =
     | { instruments: InstrumentRef[]; range?: Range; provider?: string } // watchlist rows: quote and series each (1d unless range)
-    | { instrument: InstrumentRef; range?: Range; provider?: string }; // instrument panel
+    | { instrument: InstrumentRef; range?: Range; provider?: string };
+
+// instrument panel
 
 export interface QuotesResponse {
     quotes: ({ quote: Quote; series: Series } | null)[]; // same order as the request
@@ -76,3 +78,5 @@ export interface DetailResponse {
     series: Series; // for the requested range
     stats: Stats | null;
 }
+
+export const RANGES: readonly Range[] = ["1d", "5d", "1mo", "6mo", "ytd", "1y", "5y", "max"];

@@ -3,11 +3,27 @@
 
 import { bollinger, type Line, macd, PERIODS, rsi, RSI_BANDS, sma } from "./indicators";
 
-export const VOLUME_SPIKE = 2; // volume at least this many times its trailing average
-export const VOLUME_AVERAGE = 20; // bars in that average
+export const VOLUME_SPIKE = 2;
+
+// volume at least this many times its trailing average
+export const VOLUME_AVERAGE = 20;
+
+// bars in that average
 
 export type SignalKind = "ma" | "macd" | "rsi" | "bollinger" | "volume";
-export type Signal = { i: number; kind: SignalKind; dir: "up" | "down"; ratio?: number }; // ratio: volume only
+
+export type Signal = { i: number; kind: SignalKind; dir: "up" | "down"; ratio?: number };
+
+// A watchlist row tag's code; the way the cross went is shown beside it.
+export const SIGNAL_CODES: Record<SignalKind, string> = {
+    ma: "MA",
+    macd: "MACD",
+    rsi: "RSI",
+    bollinger: "BB",
+    volume: "Vol",
+};
+
+// ratio: volume only
 
 // Bars where a - b changes sign, with the way it went; a touch (0) doesn't count until it's left on the far side.
 function crosses(a: Line, b: Line | number, kind: SignalKind, out: Signal[]): void {
@@ -75,12 +91,3 @@ export function signalLabel(s: Signal): string {
             return `Volume ${(s.ratio ?? VOLUME_SPIKE).toFixed(1)}× its ${VOLUME_AVERAGE}-bar average`;
     }
 }
-
-// A watchlist row tag's code; the way the cross went is shown beside it.
-export const SIGNAL_CODES: Record<SignalKind, string> = {
-    ma: "MA",
-    macd: "MACD",
-    rsi: "RSI",
-    bollinger: "BB",
-    volume: "Vol",
-};

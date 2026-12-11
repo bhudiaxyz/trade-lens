@@ -2,21 +2,35 @@
 // follow the theme.
 
 import type { Range, Series } from "../../data/market";
+
 import { isIntraday, type Line } from "../../analysis/indicators";
+
 import { svg } from "../dom";
+
 import { chartDate, type Direction } from "../format";
 
 // The price chart and the panes under it share a width and side margins, so their time axes line up.
 export const W = 800;
-export const LEFT = 58; // room for price labels
+
+export const LEFT = 58;
+// room for price labels
 export const RIGHT = 12;
-export const BAR_FILL = 0.7; // a volume or histogram bar's share of its slot
-export const TOP = 22; // the legend's row, above every chart's plot
-const LEGEND_Y = 14; // its baseline
-const HOVER = "trade-lens:hover"; // CustomEvent<number | null>: the pointer's clientX, or null when it leaves
+
+export const BAR_FILL = 0.7;
+// a volume or histogram bar's share of its slot
+export const TOP = 22;
+// the legend's row, above every chart's plot
+const LEGEND_Y = 14;
+// its baseline
+const HOVER = "trade-lens:hover";
+
+let ids = 0;
+// CustomEvent<number | null>: the pointer's clientX, or null when it leaves
 
 export type Point = { t: number; c: number; v: number };
-export type Reading = { dots: [string, number | null][]; text: [string, string][]; note?: string }; // see hoverReadout
+
+export type Reading = { dots: [string, number | null][]; text: [string, string][]; note?: string };
+// see hoverReadout
 
 // The points with a close, in order; providers leave gaps (null) for bars with no trade.
 export function points(series: Series): Point[] {
@@ -35,8 +49,7 @@ export const xAxis =
         LEFT + (i / Math.max(1, n - 1)) * (W - LEFT - RIGHT);
 
 export const barWidth = (n: number): number => Math.max(1, ((W - LEFT - RIGHT) / n) * BAR_FILL);
-
-let ids = 0; // gradient ids must be unique per document
+// gradient ids must be unique per document
 
 // A vertical fade for the area under a price line; returns its defs and the fill to use.
 export function fade(dir: Direction): [SVGDefsElement, string] {

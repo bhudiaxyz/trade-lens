@@ -2,6 +2,8 @@
 
 import { el } from "./dom";
 
+export type Field = { label: string; value: string; maxlength?: number; autocomplete?: string };
+
 // A click on the backdrop counts as Cancel. It lands on the dialog element itself, as does one in the dialog's own
 // padding, so check that it fell outside the box.
 export function closeOnBackdrop(dialog: HTMLDialogElement): void {
@@ -13,8 +15,6 @@ export function closeOnBackdrop(dialog: HTMLDialogElement): void {
         if (!inside) dialog.close();
     });
 }
-
-export type Field = { label: string; value: string; maxlength?: number; autocomplete?: string };
 
 // A Trade Lens dialog in place of the browser's confirm() and prompt(): a title, an optional message, any text
 // fields (each required), Cancel and an action button. Resolves to the fields' trimmed values, in order ([] without
