@@ -105,8 +105,8 @@ BEGIN
         (me, 'Indices'), (me, 'Equity sectors'), (me, 'US tech'), (me, 'Financials'), (me, 'Energy')
     ON CONFLICT (owner, name) DO NOTHING;
 
-    INSERT INTO trade_lens.watchlist_item (owner, watchlist_id, instrument_id)
-    SELECT me, w.id, i.id
+    INSERT INTO trade_lens.watchlist_item (watchlist_id, instrument_id)
+    SELECT w.id, i.id
     FROM (VALUES
         ('Indices', ARRAY['DJI', 'SPX', 'COMP', '000001', 'DAX', 'HSI', 'MCX', 'NDX', 'N225', 'NIFTY', 'NMX', 'PX1',
                           'RUA', 'RUI', 'RUT', 'SENSEX', 'UKX', 'VIX']),

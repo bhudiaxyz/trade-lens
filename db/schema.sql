@@ -45,19 +45,15 @@ CREATE TABLE IF NOT EXISTS trade_lens.watchlist (
     owner      UUID NOT NULL DEFAULT auth.uid() REFERENCES auth.users (id) ON DELETE CASCADE,
     name       TEXT NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 80),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (owner, name),
-    UNIQUE (id, owner)  -- target of watchlist_item's owner-matching foreign key
+    UNIQUE (owner, name)
 );
 
--- The watchlist foreign key includes owner, so an item can only go in the user's own watchlist, whatever ids a
--- client sends.
+-- An item belongs to its watchlist's owner; the "own rows" policy below checks that through watchlist_id.
 CREATE TABLE IF NOT EXISTS trade_lens.watchlist_item (
-    watchlist_id  BIGINT NOT NULL,
+    watchlist_id  BIGINT NOT NULL REFERENCES trade_lens.watchlist (id) ON DELETE CASCADE,
     instrument_id BIGINT NOT NULL REFERENCES trade_lens.instrument (id) ON DELETE CASCADE,
-    owner         UUID NOT NULL DEFAULT auth.uid(),
     added_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (watchlist_id, instrument_id),
-    FOREIGN KEY (watchlist_id, owner) REFERENCES trade_lens.watchlist (id, owner) ON DELETE CASCADE
+    PRIMARY KEY (watchlist_id, instrument_id)
 );
 
 -- The primary key covers the watchlist side; this one stops deleting an instrument scanning every item.
@@ -84,8 +80,12 @@ DROP POLICY IF EXISTS "own rows" ON trade_lens.watchlist;
 DROP POLICY IF EXISTS "own rows" ON trade_lens.watchlist_item;
 CREATE POLICY "own rows" ON trade_lens.watchlist FOR ALL TO authenticated
     USING (owner = (SELECT auth.uid())) WITH CHECK (owner = (SELECT auth.uid()));
+-- WITH CHECK stops a client putting items in another user's watchlist (items have no UPDATE grant to move them).
 CREATE POLICY "own rows" ON trade_lens.watchlist_item FOR ALL TO authenticated
-    USING (owner = (SELECT auth.uid())) WITH CHECK (owner = (SELECT auth.uid()));
+    USING (EXISTS (SELECT 1 FROM trade_lens.watchlist w
+                   WHERE w.id = watchlist_id AND w.owner = (SELECT auth.uid())))
+    WITH CHECK (EXISTS (SELECT 1 FROM trade_lens.watchlist w
+                        WHERE w.id = watchlist_id AND w.owner = (SELECT auth.uid())));
 
 COMMIT;
 
