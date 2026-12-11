@@ -1,4 +1,4 @@
-/* Dialogs: Settings, and ask() (ui/dialog.ts) in place of the browser's confirm and prompt */
+/* Dialogs: Settings (a menu and its pages), and ask() (ui/dialog.ts) in place of the browser's confirm and prompt */
 
 .dialog {
     width: min(92vw, 22rem);
@@ -14,9 +14,74 @@
     background: rgb(5 9 15 / 0.55);
 }
 
-.dialog form {
+.dialog form,
+.dialog .page {
     display: grid;
     gap: 1.25rem;
+}
+
+.dialog .page[hidden] {
+    display: none;
+}
+
+.dialog .name-form {
+    gap: 0.9rem;
+}
+
+.dialog .page-head {
+    display: grid;
+    gap: 0.35rem;
+}
+
+.dialog .page-head .back {
+    justify-self: start;
+    padding: 0.2rem 0.4rem;
+    margin-left: -0.4rem;
+    font-size: 0.87rem;
+}
+
+.dialog h2:focus {
+    outline: none; /* focused only to start reading there, not to act on */
+}
+
+.dialog .menu {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.dialog .menu-item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.7rem 0.85rem;
+    text-align: left;
+    color: var(--text);
+    background: var(--raise);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    font-weight: 500;
+}
+
+.dialog .menu-item:hover {
+    background: var(--raise-hover);
+    border-color: var(--rule-hover);
+}
+
+.dialog .menu-item .value {
+    justify-self: end;
+    color: var(--muted);
+    font-weight: 400;
+    font-size: 0.9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dialog .menu-item .chevron {
+    color: var(--muted);
+    font-size: 1.2rem;
+    line-height: 1;
 }
 
 .dialog fieldset {
@@ -63,10 +128,6 @@
     margin: 0;
 }
 
-.dialog > form > button[type="submit"] {
-    justify-self: end;
-}
-
 .dialog .message {
     color: var(--muted);
 }
@@ -106,10 +167,6 @@
 .dialog .account .name:not([hidden]) + .email {
     color: var(--muted);
     font-weight: 400;
-}
-
-.dialog .account-actions {
-    margin-top: 0.5rem;
 }
 
 .dialog .field {

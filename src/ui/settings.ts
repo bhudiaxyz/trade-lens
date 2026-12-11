@@ -1,14 +1,19 @@
-// The Settings button (a cog) and its dialog: who is signed in (with their name, edited in the Account dialog), the
-// theme, and the chart defaults. Choices save as they're made (preferences.ts; the name in data/user-profile.ts).
+// The Settings button (a cog) and its dialog: who is signed in, then a menu of Account (their name), Theme and Charts
+// (the default range and indicators), each opening its own page in the same dialog and showing its current value.
+// Choices save as they're made (preferences.ts; the name in data/user-profile.ts).
 
 import type { User } from "@supabase/supabase-js";
 import type { Range } from "../data/market";
 import { getUserProfile, PROFILE_NAME_MAX, saveUserProfile, type UserProfile } from "../data/user-profile";
 import type { Client } from "../data/supabase";
 import { INDICATORS, RANGE_LABELS } from "./chart-options";
-import { ask, closeOnBackdrop } from "./dialog";
+import { closeOnBackdrop } from "./dialog";
 import { el, errorText, svg } from "./dom";
-import { applyTheme, savedRange, savedStudies, savedTheme, saveRange, saveStudies } from "./preferences";
+import { applyTheme, savedRange, savedStudies, savedTheme, saveRange, saveStudies, type Theme } from "./preferences";
+
+const THEME_LABELS: Record<Theme, string> = { dark: "Dark", light: "Light" };
+
+type Page = { section: HTMLElement; heading: HTMLElement };
 
 // A cog: eight square teeth round a ring with a hole, drawn in currentColor on a 24-unit grid.
 function cogIcon(): SVGSVGElement {
@@ -37,92 +42,151 @@ function choice(type: "radio" | "checkbox", name: string, value: string, text: s
     return { input, tile: el("label", { class: "choice", for: id }, input, text) };
 }
 
-// The account box: the user's name (once they've given it) and email, and the button for the Account dialog. The
-// profile is read each time Settings opens, so it's never stale.
-function accountBox(db: Client, user: User): { box: HTMLElement; refresh: () => Promise<void> } {
+// One page of the dialog: a back link (except on the menu), its heading, its content and Done.
+function page(id: string, title: string, back: (() => void) | null, done: () => void, ...content: Node[]): Page {
+    const heading = el("h2", { id, tabindex: "-1" }, title);
+    const head = el("div", { class: "page-head" });
+    if (back) {
+        const link = el("button", { type: "button", class: "quiet back" }, "← Settings");
+        link.addEventListener("click", back);
+        head.append(link);
+    }
+    head.append(heading);
+    const finish = el("button", { type: "button", class: "primary" }, "Done");
+    finish.addEventListener("click", done);
+    const section = el(
+        "section",
+        { class: "page", "aria-labelledby": id },
+        head,
+        ...content,
+        el("div", { class: "dialog-actions" }, finish)
+    );
+    return { section, heading };
+}
+
+// A menu row: what it's for, its current value, and an arrow to its page.
+function menuItem(label: string): { button: HTMLButtonElement; value: HTMLElement } {
+    const value = el("span", { class: "value" });
+    const button = el(
+        "button",
+        { type: "button", class: "menu-item" },
+        el("span", { class: "label" }, label),
+        value,
+        el("span", { class: "chevron", "aria-hidden": "true" }, "›")
+    );
+    return { button, value };
+}
+
+// showModal() traps focus, closes on Escape and returns focus to the cog.
+export function settingsButton(db: Client, user: User): HTMLElement {
     let profile: UserProfile | null = null;
-    const name = el("p", { class: "name" });
-    const status = el("p", { class: "hint", role: "status", "aria-live": "polite" });
-    const edit = el("button", { type: "button", class: "small" }, "Add your name");
+    const dialog = el("dialog", { class: "dialog settings" });
+    const close = () => dialog.close();
+    const pages: Page[] = [];
 
-    const show = () => {
-        name.textContent = profile ? `${profile.firstName} ${profile.lastName}` : "";
-        name.hidden = !profile;
-        edit.textContent = profile ? "Edit name" : "Add your name";
-    };
-
-    async function refresh(): Promise<void> {
-        try {
-            profile = await getUserProfile(db);
-            status.textContent = "";
-        } catch (error) {
-            status.textContent = `Your name couldn't be loaded: ${errorText(error)}`;
-        }
-        show();
+    // Moves to a page, focusing its heading (or `focus`) so keyboards and screen readers start there.
+    function show(target: Page, focus: HTMLElement = target.heading): void {
+        for (const p of pages) p.section.hidden = p !== target;
+        dialog.setAttribute("aria-labelledby", target.heading.id);
+        focus.focus();
     }
 
-    edit.addEventListener("click", async () => {
-        const values = await ask({
-            title: "Account",
-            message: user.email ? `Signed in as ${user.email}` : undefined,
-            fields: [
-                {
-                    label: "First name",
-                    value: profile?.firstName ?? "",
-                    maxlength: PROFILE_NAME_MAX,
-                    autocomplete: "given-name",
-                },
-                {
-                    label: "Last name",
-                    value: profile?.lastName ?? "",
-                    maxlength: PROFILE_NAME_MAX,
-                    autocomplete: "family-name",
-                },
-            ],
-            action: "Save",
-        });
-        if (!values) return;
-        const [firstName, lastName] = values;
-        try {
-            await saveUserProfile(db, { firstName, lastName });
-            profile = { firstName, lastName };
-            status.textContent = "Saved.";
-        } catch (error) {
-            status.textContent = `Not saved: ${errorText(error)}`;
-        }
-        show();
-    });
-
-    show();
-    const box = el(
+    // The menu: who is signed in, then a row per page.
+    const who = el("p", { class: "name" });
+    const signedIn = el(
         "div",
         { class: "account" },
         el("p", { class: "label" }, "Signed in as"),
-        name,
-        el("p", { class: "email" }, user.email ?? ""),
-        el("div", { class: "account-actions" }, edit),
-        status
+        who,
+        el("p", { class: "email" }, user.email ?? "")
     );
-    return { box, refresh };
-}
+    const account = menuItem("Account");
+    const theme = menuItem("Theme");
+    const charts = menuItem("Charts");
+    const loadStatus = el("p", { class: "hint", role: "status", "aria-live": "polite" });
+    const menu = page(
+        "settings-title",
+        "Settings",
+        null,
+        close,
+        signedIn,
+        el("div", { class: "menu" }, account.button, theme.button, charts.button),
+        loadStatus
+    );
+    const toMenu = (from: HTMLElement) => () => show(menu, from);
 
-// showModal() traps focus, closes on Escape and returns focus to the button.
-export function settingsButton(db: Client, user: User): HTMLElement {
-    const account = accountBox(db, user);
-    const themes = (["dark", "light"] as const).map((theme) => {
-        const c = choice("radio", "theme", theme, theme === "dark" ? "Dark" : "Light", savedTheme() === theme);
-        c.input.addEventListener("change", () => applyTheme(theme));
+    // Account: the name, saved to the user's profile.
+    const nameInput = (id: string, autocomplete: string) =>
+        el("input", { id, required: "", maxlength: String(PROFILE_NAME_MAX), autocomplete });
+    const first = nameInput("account-first", "given-name");
+    const last = nameInput("account-last", "family-name");
+    const saveStatus = el("p", { class: "hint", role: "status", "aria-live": "polite" });
+    const nameForm = el(
+        "form",
+        { class: "name-form" },
+        el("div", { class: "field" }, el("label", { for: "account-first" }, "First name"), first),
+        el("div", { class: "field" }, el("label", { for: "account-last" }, "Last name"), last),
+        el("div", { class: "dialog-actions" }, el("button", { type: "submit", class: "small" }, "Save name")),
+        saveStatus
+    );
+    nameForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const next = { firstName: first.value.trim(), lastName: last.value.trim() };
+        if (!next.firstName || !next.lastName) {
+            saveStatus.textContent = "Enter both names.";
+            return;
+        }
+        try {
+            await saveUserProfile(db, next);
+            profile = next;
+            saveStatus.textContent = "Saved.";
+        } catch (error) {
+            saveStatus.textContent = `Not saved: ${errorText(error)}`;
+        }
+        summarise();
+    });
+    const accountPage = page(
+        "settings-account",
+        "Account",
+        toMenu(account.button),
+        close,
+        el("p", { class: "message" }, user.email ? `Signed in as ${user.email}` : "Signed in"),
+        nameForm
+    );
+
+    // Theme.
+    const themes = (["dark", "light"] as const).map((t) => {
+        const c = choice("radio", "theme", t, THEME_LABELS[t], savedTheme() === t);
+        c.input.addEventListener("change", () => {
+            applyTheme(t);
+            summarise();
+        });
         return c.tile;
     });
+    const themePage = page(
+        "settings-theme",
+        "Theme",
+        toMenu(theme.button),
+        close,
+        el(
+            "fieldset",
+            {},
+            el("legend", { class: "visually-hidden" }, "Theme"),
+            el("div", { class: "choices" }, ...themes)
+        )
+    );
 
+    // Charts: the defaults a price chart opens with; switching them on a chart doesn't change these.
     const range = el(
         "select",
         { id: "setting-range", name: "range" },
         ...RANGE_LABELS.map(([value, label]) => el("option", { value }, label))
     );
     range.value = savedRange();
-    range.addEventListener("change", () => saveRange(range.value as Range));
-
+    range.addEventListener("change", () => {
+        saveRange(range.value as Range);
+        summarise();
+    });
     const studies = savedStudies();
     const indicators = INDICATORS.map(([value, label]) => {
         const c = choice("checkbox", "study", value, label, studies.has(value));
@@ -130,36 +194,66 @@ export function settingsButton(db: Client, user: User): HTMLElement {
             if (c.input.checked) studies.add(value);
             else studies.delete(value);
             saveStudies(studies);
+            summarise();
         });
         return c.tile;
     });
-
-    const dialog = el(
-        "dialog",
-        { class: "dialog settings", "aria-labelledby": "settings-title" },
+    const chartsPage = page(
+        "settings-charts",
+        "Charts",
+        toMenu(charts.button),
+        close,
         el(
-            "form",
-            { method: "dialog" },
-            el("h2", { id: "settings-title" }, "Settings"),
-            account.box,
-            el("fieldset", {}, el("legend", {}, "Theme"), el("div", { class: "choices" }, ...themes)),
-            el(
-                "div",
-                { class: "field" },
-                el("label", { for: "setting-range" }, "Default chart range"),
-                range,
-                el("p", { class: "hint" }, "The range a price chart opens on.")
-            ),
-            el(
-                "fieldset",
-                {},
-                el("legend", {}, "Default indicators"),
-                el("div", { class: "choices studies" }, ...indicators),
-                el("p", { class: "hint" }, "The indicators a price chart opens with.")
-            ),
-            el("button", { type: "submit", class: "primary" }, "Done")
+            "div",
+            { class: "field" },
+            el("label", { for: "setting-range" }, "Default range"),
+            range,
+            el("p", { class: "hint" }, "The range a price chart opens on.")
+        ),
+        el(
+            "fieldset",
+            {},
+            el("legend", {}, "Default indicators"),
+            el("div", { class: "choices studies" }, ...indicators),
+            el("p", { class: "hint" }, "The indicators a price chart opens with.")
         )
     );
+
+    pages.push(menu, accountPage, themePage, chartsPage);
+    account.button.addEventListener("click", () => show(accountPage));
+    theme.button.addEventListener("click", () => show(themePage));
+    charts.button.addEventListener("click", () => show(chartsPage));
+
+    // The menu's values, from the current choices.
+    function summarise(): void {
+        const name = profile ? `${profile.firstName} ${profile.lastName}` : "";
+        who.textContent = name;
+        who.hidden = !profile;
+        account.value.textContent = name || "Add your name";
+        theme.value.textContent = THEME_LABELS[savedTheme()];
+        const rangeLabel = RANGE_LABELS.find(([r]) => r === savedRange())?.[1] ?? "";
+        const on = INDICATORS.filter(([s]) => studies.has(s)).map(([, label]) => label);
+        charts.value.textContent = `${rangeLabel} · ${on.length ? on.join(", ") : "No indicators"}`;
+    }
+
+    // The profile is read each time Settings opens, so it's never stale.
+    async function refresh(): Promise<void> {
+        try {
+            profile = await getUserProfile(db);
+            loadStatus.textContent = "";
+        } catch (error) {
+            loadStatus.textContent = `Your name couldn't be loaded: ${errorText(error)}`;
+        }
+        first.value = profile?.firstName ?? "";
+        last.value = profile?.lastName ?? "";
+        saveStatus.textContent = "";
+        summarise();
+    }
+
+    dialog.append(...pages.map((p) => p.section));
+    dialog.addEventListener("close", () => {
+        for (const p of pages) p.section.hidden = p !== menu;
+    });
     closeOnBackdrop(dialog);
 
     const open = el(
@@ -174,8 +268,10 @@ export function settingsButton(db: Client, user: User): HTMLElement {
         cogIcon()
     );
     open.addEventListener("click", () => {
+        summarise();
         dialog.showModal();
-        void account.refresh();
+        show(menu, account.button);
+        void refresh();
     });
     return el("span", { class: "settings-slot" }, open, dialog);
 }

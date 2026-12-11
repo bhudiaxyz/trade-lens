@@ -56,7 +56,7 @@ npm run functions:deploy -- --project-ref <ref>
 3. Search for a symbol or name above the list, and choose **Add** next to a result.
 4. Choose an instrument to open its chart and stats. Pick a range under the chart, and switch indicators, signals or the History table on and off below that. Pick an index under **Compare with** to see the instrument against it. Choose the back link (or your browser's Back) to return to the list.
 5. Choose **×** on a row to take an instrument out of the list. **Rename** and **Delete** are next to the list's name.
-6. Open Settings (the cog, top right) to add or change your name, switch between Dark and Light, or choose the range and indicators charts open with.
+6. Open Settings (the cog, top right) to see who you're signed in as. Choose **Account** to add or change your name, **Theme** to switch between Dark and Light, or **Charts** to choose the range and indicators charts open with.
 
 ## Contributing
 
