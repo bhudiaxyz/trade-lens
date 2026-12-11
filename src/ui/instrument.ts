@@ -175,7 +175,7 @@ export function renderInstrument(
                 label: (v) => money(d)(v),
                 studies,
             }),
-            ...PANE_STUDIES.filter((s) => studies.has(s)).map((s) => studyPane(d.series, s))
+            ...PANE_STUDIES.filter((s) => studies.has(s)).map((s) => studyPane(d.series, s, d.quote.timezone))
         );
         historyBox.replaceChildren(...(studies.has("history") ? [historyTable(d, range, money(d))] : []));
     }

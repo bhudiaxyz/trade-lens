@@ -4,15 +4,17 @@
 import type { Range, Series } from "../../data/market";
 import type { Line } from "../../analysis/indicators";
 import { svg } from "../dom";
-import type { Direction } from "../format";
+import { chartDate, type Direction } from "../format";
 
 // The price chart and the panes under it share a width and side margins, so their time axes line up.
 export const W = 800;
 export const LEFT = 58; // room for price labels
 export const RIGHT = 12;
 export const BAR_FILL = 0.7; // a volume or histogram bar's share of its slot
+const DAY_S = 86_400; // bars closer than this are intraday, so their dates carry the time
 
 export type Point = { t: number; c: number; v: number };
+export type Reading = { dots: [string, number | null][]; text: [string, string][] }; // see hoverReadout
 
 // The points with a close, in order; providers leave gaps (null) for bars with no trade.
 export function points(series: Series): Point[] {
@@ -95,4 +97,46 @@ export function legend(root: SVGSVGElement, items: [string, string][]): void {
 export function empty(root: SVGSVGElement, H: number, message: string): SVGSVGElement {
     root.append(svg("text", { class: "none", x: W / 2, y: H / 2 + 4, "text-anchor": "middle" }, message));
     return root;
+}
+
+// The hover readout's date for a chart's bars: with the time when the bars are intraday.
+export const barDate = (pts: Point[], timeZone: string | undefined): ((unix: number) => string) =>
+    chartDate(timeZone, pts.length > 1 && pts[1].t - pts[0].t < DAY_S);
+
+// The bar under the pointer: a dashed rule from top to bottom, a dot at each [css class, y] (none where y is null),
+// and [css class, text] pieces in the top-right corner (the legend has the top-left). The listeners live on the
+// chart element, so they go when a redraw replaces it.
+export function hoverReadout(
+    root: SVGSVGElement,
+    n: number,
+    x: (i: number) => number,
+    top: number,
+    bottom: number,
+    read: (i: number) => Reading
+): void {
+    const rule = svg("line", { class: "hover-rule", y1: top, y2: bottom });
+    const dots = svg("g", {});
+    const text = svg("text", { class: "legend hover-label", x: W - RIGHT, y: 14, "text-anchor": "end" });
+    const group = svg("g", { visibility: "hidden" }, rule, dots, text);
+    root.append(group);
+
+    const show = (event: PointerEvent) => {
+        const box = root.getBoundingClientRect();
+        const sx = ((event.clientX - box.left) / box.width) * W; // the viewBox keeps the aspect, so x scales alone
+        const i = Math.min(n - 1, Math.max(0, Math.round(((sx - LEFT) / (W - LEFT - RIGHT)) * (n - 1))));
+        const px = x(i);
+        const r = read(i);
+        rule.setAttribute("x1", String(px));
+        rule.setAttribute("x2", String(px));
+        dots.replaceChildren(
+            ...r.dots.flatMap(([cls, cy]) =>
+                cy == null ? [] : [svg("circle", { class: `hover-dot ${cls}`, cx: px, cy, r: 4 })]
+            )
+        );
+        text.replaceChildren(...r.text.map(([cls, t], k) => svg("tspan", { class: cls, dx: k ? 10 : 0 }, t)));
+        group.setAttribute("visibility", "visible");
+    };
+    root.addEventListener("pointermove", show);
+    root.addEventListener("pointerdown", show);
+    root.addEventListener("pointerleave", () => group.setAttribute("visibility", "hidden"));
 }

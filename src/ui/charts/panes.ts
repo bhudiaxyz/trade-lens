@@ -5,7 +5,7 @@ import type { Series } from "../../data/market";
 import { barsPerYear, type Line, macd, PERIODS, rsi, RSI_BANDS, volatility } from "../../analysis/indicators";
 import type { PaneStudy } from "../chart-options";
 import { svg } from "../dom";
-import { barWidth, empty, LEFT, legend, path, points, RIGHT, ticks, W, xAxis } from "./shared";
+import { barDate, barWidth, empty, hoverReadout, LEFT, legend, path, points, RIGHT, ticks, W, xAxis } from "./shared";
 
 const H = 120;
 const TOP = 22; // room for the legend
@@ -38,7 +38,7 @@ function plot(study: PaneStudy, closes: number[], times: number[]): Plot {
     };
 }
 
-export function studyPane(series: Series, study: PaneStudy): SVGSVGElement {
+export function studyPane(series: Series, study: PaneStudy, timeZone: string | null): SVGSVGElement {
     const root = svg("svg", { class: "chart pane", viewBox: `0 0 ${W} ${H}`, role: "img" });
     const pts = points(series);
     const p = plot(
@@ -88,6 +88,15 @@ export function studyPane(series: Series, study: PaneStudy): SVGSVGElement {
         root.append(bars);
     }
     for (const [cls, l] of p.lines) root.append(svg("path", { class: cls, d: path(l, x, y) }));
+
+    const when = barDate(pts, timeZone ?? undefined);
+    hoverReadout(root, pts.length, x, TOP, H - BOTTOM, (i) => ({
+        dots: p.lines.map(([cls, l]) => [cls, l[i] == null ? null : y(l[i])]),
+        text: [
+            ["axis", when(pts[i].t)],
+            ...p.lines.map(([cls, l]): [string, string] => [cls, l[i] == null ? "—" : fmt(l[i])]),
+        ],
+    }));
 
     const latest = p.lines.map(([cls, l]) => [cls, [...l].reverse().find((v) => v != null)] as const);
     legend(root, [

@@ -60,6 +60,28 @@ export function date(unix: number | null | undefined, timeZone?: string): string
     });
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// "12 Dec 26", or "12 Dec 26 14:35" with the time, on the exchange's clock. Fixed English months, so the format
+// is the same in every locale (en-GB's own short September is "Sept").
+export function chartDate(timeZone: string | undefined, withTime: boolean): (unix: number) => string {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+        day: "2-digit",
+        month: "numeric",
+        year: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+        timeZone,
+    });
+    return (unix) => {
+        const p: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {};
+        for (const { type, value } of parts.formatToParts(unix * 1000)) p[type] = value;
+        const day = `${p.day} ${MONTHS[Number(p.month) - 1]} ${p.year}`;
+        return withTime ? `${day} ${p.hour}:${p.minute}` : day;
+    };
+}
+
 // "10 Dec, 16:00 UTC-5": the exchange's own clock, as a broker shows it.
 export function marketTime(unix: number, timeZone: string | null): string {
     return new Date(unix * 1000).toLocaleString(undefined, {

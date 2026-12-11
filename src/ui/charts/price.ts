@@ -7,7 +7,23 @@ import { bollinger, PERIODS, sma } from "../../analysis/indicators";
 import type { Study } from "../chart-options";
 import { svg } from "../dom";
 import type { Direction } from "../format";
-import { barWidth, empty, fade, LEFT, legend, path, points, RIGHT, ticks, timeLabel, W, xAxis } from "./shared";
+import {
+    barWidth,
+    empty,
+    fade,
+    LEFT,
+    legend,
+    path,
+    barDate,
+    hoverReadout,
+    type Reading,
+    points,
+    RIGHT,
+    ticks,
+    timeLabel,
+    W,
+    xAxis,
+} from "./shared";
 
 const H = 320;
 const TOP = 22; // room for the legend
@@ -138,6 +154,28 @@ export function priceChart(
         svg("polyline", { class: "line", points: line }),
         svg("circle", { class: "dot", cx: x(pts.length - 1), cy: y(pts[pts.length - 1].c), r: 5 })
     );
+    // The readout follows the legend: the close, then each study's values in its colour.
+    const when = barDate(pts, tz);
+    const at = (v: number | null) => (v == null ? "—" : opts.label(v));
+    hoverReadout(root, pts.length, x, TOP, plotB, (i) => {
+        const dots: Reading["dots"] = [["dot", y(pts[i].c)]];
+        const text: Reading["text"] = [
+            ["axis", when(pts[i].t)],
+            ["axis", "Close"],
+            ["", opts.label(pts[i].c)],
+        ];
+        if (bands) {
+            const band = [bands.upper[i], bands.mid[i], bands.lower[i]];
+            for (const v of band) dots.push(["study-b", v == null ? null : y(v)]);
+            text.push(["study-b", band.map(at).join(" / ")]);
+        }
+        for (const m of ma) {
+            const v = m.line[i];
+            dots.push([m.cls, v == null ? null : y(v)]);
+            text.push([m.cls, at(v)]);
+        }
+        return { dots, text };
+    });
     root.setAttribute("aria-label", `Price from ${opts.label(closes[0])} to ${opts.label(closes[closes.length - 1])}`);
     return root;
 }
