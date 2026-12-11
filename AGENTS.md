@@ -36,6 +36,7 @@ Instructions for coding agents working in this repository. Explicit user instruc
   3. Types, exported and not, followed by any constants that need them (typed with, or built from, a type in the same file).
   4. Functions: non-exported helpers first, then exported functions (`const` arrow functions count as functions).
   Statements that run when the module loads (`Deno.serve`, `main.ts`'s start-up) come last.
+  Within that order, a constant or type comes after every constant or type it refers to, whether imported or defined in the file. Function bodies may refer to anything, as they run later.
 - Name a value once when more than one module relies on it (see `CONTRIBUTING.md` "2. Architecture").
 - Don't add, remove or upgrade dependencies unless the task needs it.
 
