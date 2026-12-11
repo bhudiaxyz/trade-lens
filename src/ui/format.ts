@@ -16,6 +16,12 @@ export function currencyLabel(currency: string | null, kind: string): string {
     return currency === "GBp" ? "GBX" : currency;
 }
 
+// "AVGO:NASDAQ", or the symbol alone where no exchange is recorded (indices): as the panel shows it and the URL
+// carries it.
+export function venue(i: { symbol: string; exchange: string }): string {
+    return i.exchange ? `${i.symbol}:${i.exchange}` : i.symbol;
+}
+
 export function price(value: number | null | undefined, currency: string | null, kind: string): string {
     if (value == null) return "—";
     const code = currencyLabel(currency, kind);

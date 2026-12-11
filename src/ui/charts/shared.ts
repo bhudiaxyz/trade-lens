@@ -11,7 +11,7 @@ export const W = 800;
 export const LEFT = 58; // room for price labels
 export const RIGHT = 12;
 export const BAR_FILL = 0.7; // a volume or histogram bar's share of its slot
-const DAY_S = 86_400; // bars closer than this are intraday, so their dates carry the time
+export const DAY_S = 86_400; // bars closer than this are intraday, so their dates carry the time
 const HOVER = "trade-lens:hover"; // CustomEvent<number | null>: the pointer's clientX, or null when it leaves
 
 export type Point = { t: number; c: number; v: number };

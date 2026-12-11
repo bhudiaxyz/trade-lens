@@ -12,7 +12,9 @@ Trade Lens is a stock market trading and analysis tool. Today it keeps your watc
 - Open an instrument for its price chart (1D to MAX) and key stats such as market cap, P/E and dividend.
 - Add moving averages, Bollinger Bands, volume, RSI, MACD and volatility to a chart, or show its price and volume history as a table.
 - See signals on the chart: moving-average and MACD crossovers, RSI going overbought or oversold, closes outside the Bollinger Bands and unusual volume. Watchlist rows are tagged when one happened in the last week.
-- Hover over a chart for each bar's date, close and indicator values.
+- Hover over a chart for each bar's date, close and indicator values, marked on the price chart and every indicator pane together.
+- Compare an instrument with an index on its chart, to see whether it's beating the market.
+- Bookmark a watchlist or an instrument: the address changes as you move around, and Back and Forward work.
 - Search a shared catalogue of stocks and indices by symbol or name, and add them to a watchlist.
 - Remove an instrument from a watchlist without losing it from the catalogue.
 - Add your name to your account, under Settings. It's private to you.
@@ -52,7 +54,7 @@ npm run functions:deploy -- --project-ref <ref>
 1. Sign in with the email and password of your Supabase account.
 2. Pick a watchlist on the left, or type a name under it and choose **Create**.
 3. Search for a symbol or name above the list, and choose **Add** next to a result.
-4. Choose an instrument to open its chart and stats. Pick a range under the chart, and switch indicators or the History table on and off below that. Choose the back link to return to the list.
+4. Choose an instrument to open its chart and stats. Pick a range under the chart, and switch indicators, signals or the History table on and off below that. Pick an index under **Compare with** to see the instrument against it. Choose the back link (or your browser's Back) to return to the list.
 5. Choose **×** on a row to take an instrument out of the list. **Rename** and **Delete** are next to the list's name.
 6. Open Settings (the cog, top right) to add or change your name, switch between Dark and Light, or choose the range and indicators charts open with.
 

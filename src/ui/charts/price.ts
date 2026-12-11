@@ -1,13 +1,13 @@
 // The instrument panel's price chart: price as a line over a faded area, price labels on the left, time labels
 // underneath, and (for one day) the previous close dotted and labelled; volume bars, moving averages, Bollinger
-// Bands and signal markers when those studies are on.
+// Bands and signal markers when those studies are on; and a benchmark, rebased to the first close, when one is chosen.
 
 import type { Range, Series } from "../../data/market";
 import { bollinger, PERIODS, sma } from "../../analysis/indicators";
 import { type Signal, signalLabel, signals } from "../../analysis/signals";
 import type { Study } from "../chart-options";
 import { svg } from "../dom";
-import type { Direction } from "../format";
+import { type Direction, percent } from "../format";
 import {
     barWidth,
     empty,
@@ -16,6 +16,9 @@ import {
     legend,
     path,
     barDate,
+    DAY_S,
+    isIntraday,
+    type Point,
     hoverReadout,
     type Reading,
     points,
@@ -45,6 +48,7 @@ export function priceChart(
         timeZone: string | null;
         label: (v: number) => string;
         studies: ReadonlySet<Study>;
+        compare: { symbol: string; series: Series } | null;
     }
 ): SVGSVGElement {
     const root = svg("svg", { class: `chart ${opts.dir}`, viewBox: `0 0 ${W} ${H}`, role: "img" });
@@ -69,12 +73,13 @@ export function priceChart(
           )
         : [];
     const marksAt = new Map<number, Signal[]>();
+    const bench = opts.compare ? rebased(pts, points(opts.compare.series)) : null;
     for (const m of marks) marksAt.set(m.i, [...(marksAt.get(m.i) ?? []), m]);
 
     // The scale covers the prices and anything drawn over them.
     const values = closes.concat(
         prev ?? [],
-        ...[...ma.map((m) => m.line), bands?.upper ?? [], bands?.lower ?? []].map((l) =>
+        ...[...ma.map((m) => m.line), bands?.upper ?? [], bands?.lower ?? [], bench?.line ?? []].map((l) =>
             l.filter((v): v is number => v != null)
         )
     );
@@ -148,6 +153,10 @@ export function priceChart(
         root.append(svg("path", { class: m.cls, d: path(m.line, x, y) }));
         keys.push([m.cls, `SMA ${m.n}`]);
     }
+    if (bench && opts.compare) {
+        root.append(svg("path", { class: "compare", d: path(bench.line, x, y) }));
+        keys.push(["compare", `vs ${opts.compare.symbol}`]);
+    }
     if (opts.studies.has("signals")) keys.push(["mark-up", "▲"], ["mark-down", "▼"], ["axis", "Signals"]);
     if (keys.length) legend(root, keys);
 
@@ -189,6 +198,14 @@ export function priceChart(
             ["axis", "Close"],
             ["", opts.label(pts[i].c)],
         ];
+        if (bench && opts.compare) {
+            // Both as moves since the first bar they share, so they read against each other.
+            const b = bench.line[i];
+            const since = (v: number) => percent(v / closes[bench.base] - 1);
+            if (i >= bench.base) text.push(["", since(pts[i].c)]);
+            dots.push(["compare", b == null ? null : y(b)]);
+            text.push(["compare", `${opts.compare.symbol} ${b == null || i < bench.base ? "—" : since(b)}`]);
+        }
         if (bands) {
             const band = [bands.upper[i], bands.mid[i], bands.lower[i]];
             for (const v of band) dots.push(["study-b", v == null ? null : y(v)]);
@@ -203,4 +220,20 @@ export function priceChart(
     });
     root.setAttribute("aria-label", `Price from ${opts.label(closes[0])} to ${opts.label(closes[closes.length - 1])}`);
     return root;
+}
+
+// The benchmark's closes on the instrument's bars, scaled so both start at the instrument's first shared close:
+// drawn on the same axis, the gap between the lines is the relative performance. Each bar takes the benchmark's
+// latest close at or before it; daily and longer bars match by UTC day, as markets open at different hours.
+function rebased(pts: Point[], other: Point[]): { line: (number | null)[]; base: number } {
+    const at = isIntraday(pts) ? (t: number) => t : (t: number) => Math.floor(t / DAY_S);
+    let j = -1;
+    const raw = pts.map((p) => {
+        while (j + 1 < other.length && at(other[j + 1].t) <= at(p.t)) j++;
+        return j >= 0 ? other[j].c : null;
+    });
+    const base = raw.findIndex((v) => v != null);
+    const from = base >= 0 ? raw[base] : null;
+    const line = raw.map((v) => (v == null || from == null ? null : (pts[base].c * v) / from));
+    return { line, base: Math.max(0, base) };
 }

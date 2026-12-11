@@ -1,5 +1,6 @@
-// The user's preferences, kept in localStorage on this device: theme, default chart range and default indicators.
-// The Settings dialog (settings.ts) changes them; the rest of the app reads them here.
+// The user's preferences, kept in localStorage on this device: theme, default chart range and default indicators,
+// which the Settings dialog (settings.ts) changes, and the last benchmark chosen on a chart. The rest of the app
+// reads them here.
 
 import type { Range } from "../data/market";
 import { INDICATORS, RANGE_LABELS, type Study } from "./chart-options";
@@ -9,6 +10,7 @@ export type Theme = "dark" | "light";
 const THEME_KEY = "trade-lens:theme"; // also read by the inline script in index.html, before first paint
 const RANGE_KEY = "trade-lens:chart-range";
 const STUDIES_KEY = "trade-lens:chart-studies";
+const COMPARE_KEY = "trade-lens:chart-compare"; // a catalogue instrument id
 
 const DEFAULT_RANGE: Range = "1y";
 const DEFAULT_STUDIES: readonly Study[] = ["volume"];
@@ -66,4 +68,14 @@ export function savedStudies(): Set<Study> {
 export function saveStudies(studies: ReadonlySet<Study>): void {
     save(STUDIES_KEY, [...studies].join(","));
     dispatchEvent(new Event(STUDIES_CHANGED));
+}
+
+// The index the last chart was compared with, or null.
+export function savedCompare(): number | null {
+    const id = Number(load(COMPARE_KEY));
+    return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+export function saveCompare(id: number | null): void {
+    save(COMPARE_KEY, id == null ? "" : String(id));
 }

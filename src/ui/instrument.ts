@@ -1,9 +1,9 @@
-// The instrument panel: name and venue, today's price and move, a price chart over a chosen range with studies, the
-// price history and a grid of key stats. Data comes from the market function (src/data/market.ts); fields a source
+// The instrument panel: name and venue, today's price and move, a price chart over a chosen range with studies and
+// an optional benchmark, the price history and a grid of key stats. Data comes from the market function (src/data/market.ts); fields a source
 // doesn't have are left out.
 
 import type { Client } from "../data/supabase";
-import type { InstrumentSummary } from "../data/watchlists";
+import { listIndices, type InstrumentSummary } from "../data/watchlists";
 import { getDetail, QUOTE_TTL_MS, type DetailResponse, type Range } from "../data/market";
 import { INDICATORS, PANE_STUDIES, RANGE_LABELS, STUDY_LABELS } from "./chart-options";
 import { studyPane } from "./charts/panes";
@@ -11,9 +11,9 @@ import { priceChart } from "./charts/price";
 import { linkHover } from "./charts/shared";
 import { moveBadge } from "./charts/sparkline";
 import { el, errorText } from "./dom";
-import { change, currencyLabel, direction, marketTime, percent, price } from "./format";
+import { change, currencyLabel, direction, marketTime, percent, price, venue } from "./format";
 import { historyTable, statsGrid } from "./instrument-tables";
-import { savedRange, savedStudies, STUDIES_CHANGED } from "./preferences";
+import { saveCompare, savedCompare, savedRange, savedStudies, STUDIES_CHANGED } from "./preferences";
 
 // A row of toggle buttons; `isOn` decides each one's aria-pressed, `sync` re-reads them all.
 function toggles<T>(
@@ -48,6 +48,9 @@ export function renderInstrument(
     const studies = savedStudies();
     let last: DetailResponse | null = null; // studies redraw from it without another request
     let request = 0; // ignores answers to superseded requests (fast range clicks)
+    let shown: Range = range; // the range `last` covers
+    let compare: InstrumentSummary | null = null;
+    let bench: { detail: DetailResponse; range: Range } | null = null; // drawn only while it matches `shown`
     const lifetime = new AbortController();
 
     const back = el(
@@ -56,11 +59,10 @@ export function renderInstrument(
         `← ${listName}`
     );
     back.addEventListener("click", onClose);
-    const venue = instrument.exchange ? `${instrument.symbol}:${instrument.exchange}` : instrument.symbol;
     const head = el(
         "header",
         { class: "instrument-head" },
-        el("div", { class: "crumbs" }, back, el("span", { class: "venue" }, venue)),
+        el("div", { class: "crumbs" }, back, el("span", { class: "venue" }, venue(instrument))),
         el("h2", { id: "instrument-title", tabindex: "-1" }, instrument.name)
     );
     const quoteBox = el("div", { class: "quote" }, el("p", { class: "status" }, "Loading prices…"));
@@ -90,6 +92,33 @@ export function renderInstrument(
     );
     studyToggles.group.classList.add("studies");
 
+    // Compare with an index: the catalogue's, less this one; the choice carries over to the next chart.
+    const picker = el("select", { id: "compare-with" }, el("option", { value: "" }, "None"));
+    let indices: InstrumentSummary[] = [];
+    picker.addEventListener("change", () => {
+        compare = indices.find((i) => String(i.id) === picker.value) ?? null;
+        saveCompare(compare?.id ?? null);
+        void loadCompare();
+    });
+    listIndices(db)
+        .then((list) => {
+            if (lifetime.signal.aborted) return;
+            indices = list.filter((i) => i.id !== instrument.id);
+            picker.append(...indices.map((i) => el("option", { value: String(i.id) }, `${i.name} (${i.symbol})`)));
+            compare = indices.find((i) => i.id === savedCompare()) ?? null;
+            if (compare) {
+                picker.value = String(compare.id);
+                void loadCompare();
+            }
+        })
+        .catch(() => {}); // no list, no comparison; the chart is unaffected
+    const compareRow = el(
+        "div",
+        { class: "compare-row" },
+        el("label", { for: "compare-with" }, "Compare with"),
+        picker
+    );
+
     // New defaults in Settings apply to the open chart at once; History isn't a default, so it stays as it is.
     addEventListener(
         STUDIES_CHANGED,
@@ -108,7 +137,7 @@ export function renderInstrument(
     panel.replaceChildren(
         head,
         quoteBox,
-        el("div", { class: "chart-card" }, chartBox, ranges.group, studyToggles.group),
+        el("div", { class: "chart-card" }, chartBox, ranges.group, studyToggles.group, compareRow),
         historyBox,
         statsBox,
         status
@@ -119,10 +148,12 @@ export function renderInstrument(
     async function load(quiet = false): Promise<void> {
         const mine = ++request;
         if (!quiet) chartBox.setAttribute("aria-busy", "true");
+        void loadCompare();
         try {
             const detail = await getDetail(db, instrument, range);
             if (mine !== request || lifetime.signal.aborted) return;
             last = detail;
+            shown = range;
             status.textContent = "";
             renderQuote(detail);
             redraw();
@@ -134,6 +165,21 @@ export function renderInstrument(
         } finally {
             if (mine === request) chartBox.removeAttribute("aria-busy");
         }
+    }
+
+    // The benchmark over the current range. It's optional: if it fails, the chart goes on without it.
+    async function loadCompare(): Promise<void> {
+        const target = compare;
+        const r = range;
+        if (!target) {
+            bench = null;
+            return redraw();
+        }
+        const detail = await getDetail(db, target, r).catch(() => null);
+        if (target !== compare || r !== range || lifetime.signal.aborted) return;
+        bench = detail ? { detail, range: r } : null;
+        if (!detail) status.textContent = `${target.symbol} isn't available to compare with.`;
+        redraw();
     }
 
     const money = (d: DetailResponse) => (v: number | null | undefined) => price(v, d.quote.currency, instrument.kind);
@@ -177,6 +223,10 @@ export function renderInstrument(
                 timeZone: d.quote.timezone,
                 label: (v) => money(d)(v),
                 studies,
+                compare:
+                    compare && bench && bench.range === shown
+                        ? { symbol: compare.symbol, series: bench.detail.series }
+                        : null,
             }),
             ...PANE_STUDIES.filter((s) => studies.has(s)).map((s) => studyPane(d.series, s, d.quote.timezone))
         );

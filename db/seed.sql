@@ -105,7 +105,7 @@ BEGIN
     INSERT INTO trade_lens.user_profile (user_id) VALUES (me) ON CONFLICT (user_id) DO NOTHING;
 
     INSERT INTO trade_lens.watchlist (user_id, name) VALUES
-        (me, 'Indices'), (me, 'Equity sectors'), (me, 'US tech'), (me, 'Financials'), (me, 'Energy')
+        (me, 'Indices'), (me, 'Equity sectors'), (me, 'US Tech'), (me, 'Financials'), (me, 'Energy')
     ON CONFLICT (user_id, name) DO NOTHING;
 
     INSERT INTO trade_lens.watchlist_item (watchlist_id, instrument_id)
@@ -114,7 +114,7 @@ BEGIN
         ('Indices', ARRAY['DJI', 'SPX', 'COMP', '000001', 'DAX', 'HSI', 'MCX', 'NDX', 'N225', 'NIFTY', 'NMX', 'PX1',
                           'RUA', 'RUI', 'RUT', 'SENSEX', 'UKX', 'VIX']),
         ('Equity sectors', ARRAY['SX3P', 'SX6P', 'SX8P', 'SXAP', 'SXDP', 'SXEP', 'SXFP', 'SXKP', 'SXNP', 'SXPP']),
-        ('US tech', ARRAY['AAPL', 'AMD', 'AMZN', 'AVGO', 'DELL', 'GOOG', 'GOOGL', 'INTC', 'META', 'MSFT', 'NFLX',
+        ('US Tech', ARRAY['AAPL', 'AMD', 'AMZN', 'AVGO', 'DELL', 'GOOG', 'GOOGL', 'INTC', 'META', 'MSFT', 'NFLX',
                           'NVDA', 'ORCL', 'PLTR', 'QCOM', 'SNOW']),
         ('Financials', ARRAY['AXP', 'BAC', 'BARC', 'C', 'GS', 'HSBA', 'IGG', 'JPM', 'LLOY', 'MA', 'MS', 'V']),
         ('Energy', ARRAY['2222', 'BP', 'SHEL', 'XOM'])

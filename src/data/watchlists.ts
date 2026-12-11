@@ -62,6 +62,13 @@ export async function removeFromWatchlist(db: Client, watchlistId: number, instr
     if (error) throw error;
 }
 
+// The catalogue's indices, for comparing an instrument against one.
+export async function listIndices(db: Client): Promise<InstrumentSummary[]> {
+    const { data, error } = await db.from("instrument").select(SUMMARY).eq("kind", "index").order("symbol");
+    if (error) throw error;
+    return data;
+}
+
 // Symbol prefix or name substring. The query goes into a PostgREST filter string, where , ( ) and the
 // LIKE wildcards are syntax, so only plain symbol and name characters are kept.
 export async function searchInstruments(db: Client, query: string): Promise<InstrumentSummary[]> {

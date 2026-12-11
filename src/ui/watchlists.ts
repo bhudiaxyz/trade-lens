@@ -1,6 +1,7 @@
 // The signed-in view: the user's watchlists down the side, the selected one's instruments as quote rows with a
 // catalogue search to add to it, and the instrument panel for the selected row. Every change re-reads the
-// watchlists from the database.
+// watchlists from the database. The URL carries the open list and instrument (?list=2&symbol=AVGO:NASDAQ), so they
+// can be bookmarked, and Back and Forward step through them.
 
 import type { Client } from "../data/supabase";
 import {
@@ -18,8 +19,13 @@ import {
 import { QUOTE_TTL_MS } from "../data/market";
 import { ask } from "./dialog";
 import { el, errorText } from "./dom";
+import { venue } from "./format";
 import { renderInstrument } from "./instrument";
 import { quoteRows, type QuoteRows } from "./quote-rows";
+
+const LIST_PARAM = "list"; // a watchlist id
+const SYMBOL_PARAM = "symbol"; // venue(): symbol and exchange
+const BASE_TITLE = document.title; // index.html's, read before any view changes it
 
 export function mountWatchlists(root: HTMLElement, db: Client): void {
     let lists: Watchlist[] = [];
@@ -28,6 +34,7 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
     let selectedInstrumentId: number | null = null;
     let rows: QuoteRows | null = null;
     let releasePanel: (() => void) | null = null;
+    const alive = new AbortController(); // ends with the view (see the refresh timer)
 
     const nav = el("nav", { class: "lists", "aria-label": "Watchlists" });
     const view = el("section", { class: "list-view", "aria-labelledby": "list-title" });
@@ -41,10 +48,48 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
         if (!root.isConnected) {
             clearInterval(refresh);
             releasePanel?.();
+            alive.abort();
         } else if (!document.hidden) void rows?.fill();
     }, QUOTE_TTL_MS);
 
     const selected = () => lists.find((list) => list.id === selectedId) ?? null;
+
+    // The URL and title follow the selection: `push` for the user's own moves, so Back undoes them; otherwise the
+    // current entry is corrected in place. Other parameters are left alone.
+    function writeUrl(push: boolean): void {
+        const list = selected();
+        const item = list?.items.find((i) => i.id === selectedInstrumentId) ?? null;
+        const params = new URLSearchParams(location.search);
+        if (list) params.set(LIST_PARAM, String(list.id));
+        else params.delete(LIST_PARAM);
+        if (item) params.set(SYMBOL_PARAM, venue(item));
+        else params.delete(SYMBOL_PARAM);
+        const query = params.toString().replaceAll("%3A", ":"); // legal in a query, and easier to read
+        const url = `${location.pathname}${query ? `?${query}` : ""}${location.hash}`;
+        document.title = [item?.symbol, list?.name, BASE_TITLE].filter(Boolean).join(" – ");
+        if (url === `${location.pathname}${location.search}${location.hash}`) return;
+        if (push) history.pushState(null, "", url);
+        else history.replaceState(null, "", url);
+    }
+
+    // Shows what the URL names: on start-up, and on Back and Forward. Anything it names that isn't there (another
+    // user's list, a removed instrument) falls back to the first list, or to the list without a panel.
+    function readUrl(): void {
+        const params = new URLSearchParams(location.search);
+        const list = lists.find((l) => String(l.id) === params.get(LIST_PARAM)) ?? lists[0] ?? null;
+        if (list && list.id !== selectedId) {
+            selectedId = list.id;
+            results = [];
+            closeInstrument();
+            renderNav();
+            renderView();
+        }
+        const item = list?.items.find((i) => venue(i) === params.get(SYMBOL_PARAM)) ?? null;
+        if (list && item && item.id !== selectedInstrumentId) openInstrument(list, item);
+        else if (!item && selectedInstrumentId != null) closeInstrument();
+        writeUrl(false);
+    }
+    addEventListener("popstate", readUrl, { signal: alive.signal });
 
     async function load(): Promise<void> {
         lists = await listWatchlists(db);
@@ -84,6 +129,7 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
                 closeInstrument();
                 renderNav();
                 renderView();
+                writeUrl(true);
             });
             return el("li", {}, pick);
         });
@@ -111,6 +157,7 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
                     selectedId = lists.find((list) => list.name === wanted)?.id ?? selectedId;
                     renderNav();
                     renderView();
+                    writeUrl(true);
                 }
             );
         });
@@ -138,7 +185,14 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
                     fields: [{ label: "Name", value: list.name, maxlength: WATCHLIST_NAME_MAX }],
                     action: "Rename",
                 })) ?? [];
-            if (next && next !== list.name) void change(() => renameWatchlist(db, list.id, next));
+            if (next && next !== list.name)
+                void change(
+                    () => renameWatchlist(db, list.id, next),
+                    () => {
+                        renderView();
+                        writeUrl(false);
+                    }
+                );
         });
         const remove = el("button", { type: "button", class: "quiet danger" }, "Delete");
         remove.addEventListener("click", async () => {
@@ -153,6 +207,7 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
                     () => {
                         closeInstrument();
                         renderView();
+                        writeUrl(false);
                     }
                 );
             }
@@ -244,13 +299,17 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
 
     function renderTable(wrap: HTMLElement, list: Watchlist): void {
         rows = quoteRows(db, list, {
-            open: (item) => openInstrument(list, item),
+            open: (item) => {
+                openInstrument(list, item);
+                writeUrl(true);
+            },
             remove: (item) =>
                 void change(
                     () => removeFromWatchlist(db, list.id, item.id),
                     () => {
                         if (selectedInstrumentId === item.id) closeInstrument();
                         renderView();
+                        writeUrl(false);
                         view.querySelector<HTMLElement>("#list-title")?.focus();
                         status.textContent = `Removed ${item.symbol} from ${list.name}.`;
                     }
@@ -269,6 +328,7 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
         releasePanel?.();
         releasePanel = renderInstrument(detail, db, instrument, list.name, () => {
             closeInstrument();
+            writeUrl(true);
             view.querySelector<HTMLElement>(`.pick[data-id="${instrument.id}"]`)?.focus();
         });
         detail.querySelector<HTMLElement>("#instrument-title")?.focus();
@@ -289,7 +349,10 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
         } catch (error) {
             status.textContent = errorText(error);
         }
+        const wanted = new URLSearchParams(location.search).get(LIST_PARAM);
+        selectedId = lists.find((l) => String(l.id) === wanted)?.id ?? selectedId;
         renderNav();
         renderView();
+        readUrl();
     })();
 }
