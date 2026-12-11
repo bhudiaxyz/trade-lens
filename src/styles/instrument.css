@@ -125,6 +125,28 @@
     fill: var(--study-c);
 }
 
+.chart .signal-mark {
+    stroke: var(--deck);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+}
+
+.chart .mark-up {
+    fill: var(--mark-up);
+}
+
+.chart .mark-down {
+    fill: var(--mark-down);
+}
+
+.chart .hover-note {
+    fill: var(--text);
+    paint-order: stroke;
+    stroke: var(--deck);
+    stroke-width: 4px;
+    stroke-linejoin: round;
+}
+
 .chart .prev-label {
     fill: var(--text);
     font-size: 13px;

@@ -1,12 +1,18 @@
 // A watchlist's instruments as quote rows: symbol and name, today's sparkline, price and move, and a remove button.
-// The rows render at once; fill() puts the prices in when they arrive, and again on each refresh.
+// The rows render at once; fill() puts the prices in when they arrive, and again on each refresh. The first fill
+// also tags rows with signals from the last few daily bars.
 
 import type { Client } from "../data/supabase";
-import { getQuotes } from "../data/market";
+import { getQuotes, type Range } from "../data/market";
+import { signalLabel, signalShort, signals } from "../analysis/signals";
 import type { InstrumentSummary, Watchlist } from "../data/watchlists";
+import { isIntraday, points } from "./charts/shared";
 import { moveBadge, sparkline } from "./charts/sparkline";
 import { el, errorText } from "./dom";
-import { direction, percent, price } from "./format";
+import { chartDate, direction, percent, price } from "./format";
+
+const SIGNAL_RANGE: Range = "6mo"; // daily bars, enough for SMA 50 and MACD to warm up
+const RECENT_BARS = 5; // a week of sessions
 
 export interface QuoteRows {
     element: HTMLElement;
@@ -14,7 +20,14 @@ export interface QuoteRows {
     select(id: number | null): void; // marks the row whose instrument is open
 }
 
-type Slot = { pick: HTMLElement; spark: HTMLElement; last: HTMLElement; move: HTMLElement; item: InstrumentSummary };
+type Slot = {
+    pick: HTMLElement;
+    spark: HTMLElement;
+    last: HTMLElement;
+    move: HTMLElement;
+    tag: HTMLElement;
+    item: InstrumentSummary;
+};
 
 export function quoteRows(
     db: Client,
@@ -37,20 +50,21 @@ export function quoteRows(
         const spark = el("span", { class: "spark-slot" });
         const last = el("span", { class: "last" }, "…");
         const move = el("span", { class: "move flat" });
+        const tag = el("span", { class: "signal-tag", hidden: "" });
         const pick = el(
             "button",
             { type: "button", class: "pick", "data-id": String(item.id) },
             el(
                 "span",
                 { class: "id" },
-                el("span", { class: "symbol" }, item.symbol),
+                el("span", { class: "symbol" }, item.symbol, tag),
                 el("span", { class: "name" }, item.name)
             ),
             spark,
             el("span", { class: "px" }, last, move)
         );
         pick.addEventListener("click", () => on.open(item));
-        return { pick, spark, last, move, item };
+        return { pick, spark, last, move, tag, item };
     });
 
     const rows = slots.map((slot) => {
@@ -67,6 +81,34 @@ export function quoteRows(
         drop.addEventListener("click", () => on.remove(slot.item));
         return el("li", { class: "quote-row" }, slot.pick, drop);
     });
+
+    // Once per list: daily signals change once a day, so the minute refresh doesn't repeat this. Optional, so a
+    // failure leaves the rows untagged. A function deployed before ranges were accepted answers with intraday bars,
+    // which aren't what the tags describe, so those are skipped.
+    let tagged = false;
+    async function tag(): Promise<void> {
+        tagged = true;
+        const daily = await getQuotes(
+            db,
+            slots.map((s) => s.item),
+            SIGNAL_RANGE
+        ).catch(() => []);
+        slots.forEach((slot, n) => {
+            const d = daily[n];
+            const pts = d ? points(d.series) : [];
+            if (!d || pts.length < 2 || isIntraday(pts)) return;
+            const recent = signals(
+                pts.map((p) => p.c),
+                pts.map((p) => p.v)
+            ).filter((s) => s.i >= pts.length - RECENT_BARS);
+            if (!recent.length) return;
+            const when = chartDate(d.quote.timezone ?? undefined, false);
+            const latest = recent[recent.length - 1];
+            slot.tag.textContent = signalShort(latest) + (recent.length > 1 ? ` +${recent.length - 1}` : "");
+            slot.tag.title = recent.map((s) => `${when(pts[s.i].t)}: ${signalLabel(s)}`).join("\n");
+            slot.tag.hidden = false;
+        });
+    }
 
     async function fill(): Promise<void> {
         try {
@@ -93,6 +135,7 @@ export function quoteRows(
                     moveBadge(dir)
                 );
             });
+            if (!tagged) void tag();
         } catch (error) {
             on.error(`Prices aren't available: ${errorText(error)}`);
             for (const slot of slots) if (slot.last.textContent === "…") slot.last.textContent = "—";

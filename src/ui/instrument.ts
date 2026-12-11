@@ -4,7 +4,7 @@
 
 import type { Client } from "../data/supabase";
 import type { InstrumentSummary } from "../data/watchlists";
-import { getDetail, type DetailResponse, type Range } from "../data/market";
+import { getDetail, QUOTE_TTL_MS, type DetailResponse, type Range } from "../data/market";
 import { INDICATORS, PANE_STUDIES, RANGE_LABELS, STUDY_LABELS } from "./chart-options";
 import { studyPane } from "./charts/panes";
 import { priceChart } from "./charts/price";
@@ -113,9 +113,10 @@ export function renderInstrument(
     );
     panel.setAttribute("aria-labelledby", "instrument-title");
 
-    async function load(): Promise<void> {
+    // A background refresh (`quiet`) doesn't dim the chart, and on failure keeps the last prices on show.
+    async function load(quiet = false): Promise<void> {
         const mine = ++request;
-        chartBox.setAttribute("aria-busy", "true");
+        if (!quiet) chartBox.setAttribute("aria-busy", "true");
         try {
             const detail = await getDetail(db, instrument, range);
             if (mine !== request || lifetime.signal.aborted) return;
@@ -125,7 +126,7 @@ export function renderInstrument(
             redraw();
             statsBox.replaceChildren(...statsGrid(detail, money(detail)));
         } catch (error) {
-            if (mine !== request) return;
+            if (mine !== request || quiet) return;
             quoteBox.replaceChildren();
             status.textContent = `Prices aren't available for ${instrument.symbol}: ${errorText(error)}`;
         } finally {
@@ -179,6 +180,12 @@ export function renderInstrument(
         );
         historyBox.replaceChildren(...(studies.has("history") ? [historyTable(d, range, money(d))] : []));
     }
+
+    // The panel's prices refresh with the watchlist's, while the tab is visible.
+    const refresh = setInterval(() => {
+        if (!document.hidden) void load(true);
+    }, QUOTE_TTL_MS);
+    lifetime.signal.addEventListener("abort", () => clearInterval(refresh));
 
     void load();
     return () => lifetime.abort();

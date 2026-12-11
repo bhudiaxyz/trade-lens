@@ -17,7 +17,7 @@ Instructions for coding agents working in this repository. Explicit user instruc
 - Market data providers implement `MarketProvider` and register in `src/supabase/functions/_shared/market/providers.ts`; the browser never calls a data source directly.
 - Security lives in `db/schema.sql` and `db/supabase-anon.sql`: only `instrument` is public; `user_profile`, `watchlist` and `watchlist_item` are readable and writable only by their signed-in user. Never weaken a grant or policy to make something work. Schema changes need matching updates to `src/data/database.types.ts`, and `schema.sql` must stay re-runnable and upgrade an existing database in place without losing data (as it does for `watchlist.owner`).
 - Only the anon or publishable key goes in the browser (`VITE_SUPABASE_ANON_KEY`); never the `service_role` key. Don't read or print `.env.local`.
-- Colours are CSS variables in `src/styles/theme.css`, defined for both themes (`:root` and `:root[data-theme="light"]`); don't hard-code colours elsewhere. Amber (`--signal`) is for actions; green and red are reserved for price direction.
+- Colours are CSS variables in `src/styles/theme.css`, defined for both themes (`:root` and `:root[data-theme="light"]`); don't hard-code colours elsewhere. Amber (`--signal`) is for actions; green and red are reserved for direction: price moves (`--up`, `--down`) and signal markers (`--mark-up`, `--mark-down`).
 - The PNG icons in `public/` are rendered from `public/icon.svg`; re-render them when it changes.
 
 ## Working

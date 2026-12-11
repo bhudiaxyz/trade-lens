@@ -2,7 +2,7 @@
 // and keys must stay secret), so this does, through a MarketProvider (../_shared/market/). This file is only HTTP:
 // validation, limits, caching and CORS; nothing here is vendor-specific.
 //
-// POST { instruments: InstrumentRef[], provider? }         -> QuotesResponse   (watchlist rows)
+// POST { instruments: InstrumentRef[], range?, provider? } -> QuotesResponse   (watchlist rows)
 // POST { instrument: InstrumentRef, range?, provider? }    -> DetailResponse   (instrument panel)
 //
 // Deploy: npx supabase functions deploy market. JWT verification stays on (the default), so only signed-in users
@@ -95,6 +95,7 @@ Deno.serve(async (req) => {
     const p = provider(typeof input.provider === "string" ? input.provider : undefined);
     if (!p) return reply(400, { error: "Unknown provider" });
 
+    const range: Range = RANGES.find((r) => r === input.range) ?? "1d";
     try {
         if (Array.isArray(input.instruments)) {
             const refs = input.instruments;
@@ -102,7 +103,7 @@ Deno.serve(async (req) => {
             if (!refs.every(isRef)) return reply(400, { error: "Invalid instrument" });
             const quotes = await pool(refs, CONCURRENCY, (ref) => {
                 const symbol = p.resolve(ref);
-                return symbol ? chart(p, symbol, "1d") : Promise.resolve(null);
+                return symbol ? chart(p, symbol, range) : Promise.resolve(null);
             });
             return reply(200, { quotes } satisfies QuotesResponse);
         }
@@ -110,7 +111,6 @@ Deno.serve(async (req) => {
         if (isRef(input.instrument)) {
             const symbol = p.resolve(input.instrument);
             if (!symbol) return reply(404, { error: `${p.id} has no symbol for ${input.instrument.symbol}` });
-            const range: Range = RANGES.find((r) => r === input.range) ?? "1d";
             const [day, ranged, extra] = await Promise.all([
                 chart(p, symbol, "1d"),
                 range === "1d" ? null : chart(p, symbol, range),

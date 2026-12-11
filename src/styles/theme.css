@@ -28,6 +28,8 @@
     --study-a: #5aa9ff; /* indicator lines: clear of amber (actions) and green and red (direction) */
     --study-b: #b78cff;
     --study-c: #e8e1c8;
+    --mark-up: #a3e05a; /* signal markers: a different green and red from the price line's, so they show on it */
+    --mark-down: #ff5c8a;
 
     --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
     --radius: 6px;
@@ -67,6 +69,8 @@
     --study-a: #1f6fd1;
     --study-b: #7c46d0;
     --study-c: #4a4f5c;
+    --mark-up: #4c8a0f;
+    --mark-down: #c0124a;
 
     color-scheme: light;
 }

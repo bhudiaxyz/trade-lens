@@ -64,7 +64,7 @@ export interface MarketProvider {
 
 // Requests and responses of the `market` function.
 export type MarketRequest =
-    | { instruments: InstrumentRef[]; provider?: string } // watchlist rows: 1-day quote and series each
+    | { instruments: InstrumentRef[]; range?: Range; provider?: string } // watchlist rows: quote and series each (1d unless range)
     | { instrument: InstrumentRef; range?: Range; provider?: string }; // instrument panel
 
 export interface QuotesResponse {

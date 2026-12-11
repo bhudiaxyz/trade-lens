@@ -14,7 +14,7 @@ export const BAR_FILL = 0.7; // a volume or histogram bar's share of its slot
 const DAY_S = 86_400; // bars closer than this are intraday, so their dates carry the time
 
 export type Point = { t: number; c: number; v: number };
-export type Reading = { dots: [string, number | null][]; text: [string, string][] }; // see hoverReadout
+export type Reading = { dots: [string, number | null][]; text: [string, string][]; note?: string }; // see hoverReadout
 
 // The points with a close, in order; providers leave gaps (null) for bars with no trade.
 export function points(series: Series): Point[] {
@@ -99,13 +99,15 @@ export function empty(root: SVGSVGElement, H: number, message: string): SVGSVGEl
     return root;
 }
 
+export const isIntraday = (pts: Point[]): boolean => pts.length > 1 && pts[1].t - pts[0].t < DAY_S;
+
 // The hover readout's date for a chart's bars: with the time when the bars are intraday.
 export const barDate = (pts: Point[], timeZone: string | undefined): ((unix: number) => string) =>
-    chartDate(timeZone, pts.length > 1 && pts[1].t - pts[0].t < DAY_S);
+    chartDate(timeZone, isIntraday(pts));
 
 // The bar under the pointer: a dashed rule from top to bottom, a dot at each [css class, y] (none where y is null),
-// and [css class, text] pieces in the top-right corner (the legend has the top-left). The listeners live on the
-// chart element, so they go when a redraw replaces it.
+// and [css class, text] pieces in the top-right corner (the legend has the top-left), with an optional note under
+// them. The listeners live on the chart element, so they go when a redraw replaces it.
 export function hoverReadout(
     root: SVGSVGElement,
     n: number,
@@ -117,7 +119,8 @@ export function hoverReadout(
     const rule = svg("line", { class: "hover-rule", y1: top, y2: bottom });
     const dots = svg("g", {});
     const text = svg("text", { class: "legend hover-label", x: W - RIGHT, y: 14, "text-anchor": "end" });
-    const group = svg("g", { visibility: "hidden" }, rule, dots, text);
+    const note = svg("text", { class: "legend hover-note", x: W - RIGHT - 4, y: top + 14, "text-anchor": "end" });
+    const group = svg("g", { visibility: "hidden" }, rule, dots, text, note);
     root.append(group);
 
     const show = (event: PointerEvent) => {
@@ -134,6 +137,7 @@ export function hoverReadout(
             )
         );
         text.replaceChildren(...r.text.map(([cls, t], k) => svg("tspan", { class: cls, dx: k ? 10 : 0 }, t)));
+        note.textContent = r.note ?? "";
         group.setAttribute("visibility", "visible");
     };
     root.addEventListener("pointermove", show);

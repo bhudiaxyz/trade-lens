@@ -1,9 +1,10 @@
 // The instrument panel's price chart: price as a line over a faded area, price labels on the left, time labels
-// underneath, and (for one day) the previous close dotted and labelled; volume bars, moving averages and Bollinger
-// Bands when those studies are on.
+// underneath, and (for one day) the previous close dotted and labelled; volume bars, moving averages, Bollinger
+// Bands and signal markers when those studies are on.
 
 import type { Range, Series } from "../../data/market";
 import { bollinger, PERIODS, sma } from "../../analysis/indicators";
+import { type Signal, signalLabel, signals } from "../../analysis/signals";
 import type { Study } from "../chart-options";
 import { svg } from "../dom";
 import type { Direction } from "../format";
@@ -32,6 +33,8 @@ const VOLUME_H = 46; // volume band, inside the plot's bottom
 const PAD = 0.08; // headroom above and below the prices, as a share of their span
 const PRICE_TICKS = 5;
 const TIME_LABELS = 5;
+const MARK_GAP = 6; // signal markers' distance from the line
+const MARK_SIZE = 11;
 
 export function priceChart(
     series: Series,
@@ -59,6 +62,14 @@ export function priceChart(
         : [];
     const bands = opts.studies.has("bollinger") ? bollinger(closes) : null;
     const prev = opts.range === "1d" ? opts.previousClose : null;
+    const marks = opts.studies.has("signals")
+        ? signals(
+              closes,
+              pts.map((p) => p.v)
+          )
+        : [];
+    const marksAt = new Map<number, Signal[]>();
+    for (const m of marks) marksAt.set(m.i, [...(marksAt.get(m.i) ?? []), m]);
 
     // The scale covers the prices and anything drawn over them.
     const values = closes.concat(
@@ -137,6 +148,7 @@ export function priceChart(
         root.append(svg("path", { class: m.cls, d: path(m.line, x, y) }));
         keys.push([m.cls, `SMA ${m.n}`]);
     }
+    if (opts.studies.has("signals")) keys.push(["mark-up", "▲"], ["mark-down", "▼"], ["axis", "Signals"]);
     if (keys.length) legend(root, keys);
 
     if (prev != null) {
@@ -154,6 +166,19 @@ export function priceChart(
         svg("polyline", { class: "line", points: line }),
         svg("circle", { class: "dot", cx: x(pts.length - 1), cy: y(pts[pts.length - 1].c), r: 5 })
     );
+    // ▲ under the line where the cross went up, ▼ over it where it went down.
+    for (const m of marks) {
+        const cx = x(m.i);
+        const s = m.dir === "up" ? 1 : -1;
+        const tip = y(pts[m.i].c) + s * MARK_GAP;
+        const base = tip + s * MARK_SIZE;
+        root.append(
+            svg("polygon", {
+                class: `signal-mark mark-${m.dir}`,
+                points: `${cx},${tip} ${cx - MARK_SIZE / 2},${base} ${cx + MARK_SIZE / 2},${base}`,
+            })
+        );
+    }
     // The readout follows the legend: the close, then each study's values in its colour.
     const when = barDate(pts, tz);
     const at = (v: number | null) => (v == null ? "—" : opts.label(v));
@@ -174,7 +199,7 @@ export function priceChart(
             dots.push([m.cls, v == null ? null : y(v)]);
             text.push([m.cls, at(v)]);
         }
-        return { dots, text };
+        return { dots, text, note: marksAt.get(i)?.map(signalLabel).join(" · ") };
     });
     root.setAttribute("aria-label", `Price from ${opts.label(closes[0])} to ${opts.label(closes[closes.length - 1])}`);
     return root;
