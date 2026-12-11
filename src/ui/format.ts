@@ -1,0 +1,73 @@
+// Number and date formatting for prices and stats. Numbers use the browser's locale.
+
+export type Direction = "up" | "down" | "flat";
+
+const FLAT_BELOW = 0.00005; // a move under 0.005% rounds to 0.00%, so it shows as flat
+
+const SYMBOLS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£", JPY: "¥", CAD: "C$", AUD: "A$", HKD: "HK$" };
+
+const fixed = (v: number, digits = 2) =>
+    v.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+// The currency as a code: "" for indices, which are points, not money; GBp (Yahoo's pence) as GBX, as brokers
+// write it.
+export function currencyLabel(currency: string | null, kind: string): string {
+    if (kind === "index" || !currency) return "";
+    return currency === "GBp" ? "GBX" : currency;
+}
+
+export function price(value: number | null | undefined, currency: string | null, kind: string): string {
+    if (value == null) return "—";
+    const code = currencyLabel(currency, kind);
+    return `${SYMBOLS[code] ?? code}${fixed(value)}`;
+}
+
+export function change(value: number, digits = 2): string {
+    return `${value > 0 ? "+" : value < 0 ? "−" : ""}${fixed(Math.abs(value), digits)}`;
+}
+
+export function percent(fraction: number): string {
+    return `${change(fraction * 100)}%`;
+}
+
+export function direction(previous: number | null, current: number | null): Direction {
+    if (previous == null || current == null || previous === 0) return "flat";
+    const pct = (current - previous) / previous;
+    return Math.abs(pct) < FLAT_BELOW ? "flat" : pct > 0 ? "up" : "down";
+}
+
+// 3.03tn, 24.10bn, 315.65m, 42k.
+export function compact(value: number | null | undefined): string {
+    if (value == null) return "—";
+    for (const [size, unit] of [
+        [1e12, "tn"],
+        [1e9, "bn"],
+        [1e6, "m"],
+        [1e3, "k"],
+    ] as const) {
+        if (Math.abs(value) >= size) return `${fixed(value / size).replace(/\.00$/, "")}${unit}`;
+    }
+    return fixed(value).replace(/\.00$/, "");
+}
+
+export function date(unix: number | null | undefined, timeZone?: string): string {
+    if (unix == null) return "—";
+    return new Date(unix * 1000).toLocaleDateString(undefined, {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone,
+    });
+}
+
+// "10 Dec, 16:00 UTC-5": the exchange's own clock, as a broker shows it.
+export function marketTime(unix: number, timeZone: string | null): string {
+    return new Date(unix * 1000).toLocaleString(undefined, {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: timeZone ?? undefined,
+        timeZoneName: "short",
+    });
+}

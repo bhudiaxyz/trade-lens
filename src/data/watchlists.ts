@@ -1,8 +1,10 @@
+// Watchlist and catalogue queries: the signed-in user's watchlists and their items, and instrument search.
+
 import type { Client } from "./supabase";
 import type { Database } from "./database.types";
 
 export type Instrument = Database["trade_lens"]["Tables"]["instrument"]["Row"];
-type InstrumentSummary = Pick<Instrument, "id" | "symbol" | "symbol_alt" | "name" | "kind" | "exchange">;
+export type InstrumentSummary = Pick<Instrument, "id" | "symbol" | "symbol_alt" | "name" | "kind" | "exchange">;
 
 export interface Watchlist {
     id: number;
@@ -10,9 +12,12 @@ export interface Watchlist {
     items: InstrumentSummary[];
 }
 
+export const WATCHLIST_NAME_MAX = 80; // the CHECK on watchlist.name in db/schema.sql
+const SEARCH_LIMIT = 20;
+
 const SUMMARY = "id, symbol, symbol_alt, name, kind, exchange";
 
-// Row-level security returns only the signed-in user's watchlists, so there's no owner filter here.
+// Row-level security returns only the signed-in user's watchlists, so there's no user filter here.
 export async function listWatchlists(db: Client): Promise<Watchlist[]> {
     const { data, error } = await db
         .from("watchlist")
@@ -67,7 +72,7 @@ export async function searchInstruments(db: Client, query: string): Promise<Inst
         .select(SUMMARY)
         .or(`symbol.ilike.${q}*,symbol_alt.ilike.${q}*,name.ilike.*${q}*`)
         .order("symbol")
-        .limit(20);
+        .limit(SEARCH_LIMIT);
     if (error) throw error;
     return data;
 }

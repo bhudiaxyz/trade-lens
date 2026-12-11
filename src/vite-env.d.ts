@@ -1,3 +1,5 @@
+// Types for the VITE_* values Vite reads from .env.local and bakes into the build (public by design).
+
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {

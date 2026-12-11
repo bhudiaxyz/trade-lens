@@ -1,3 +1,5 @@
+// The one supabase-js client, typed by database.types.ts and scoped to the trade_lens schema.
+
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./database.types";
 

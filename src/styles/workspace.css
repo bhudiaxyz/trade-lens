@@ -1,0 +1,365 @@
+/* The signed-in view: top bar, watchlist rail, the selected list and its quote rows, direction colours. */
+
+/* Signed-in shell */
+
+.top-bar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    height: 3.25rem;
+    padding: 0 1.25rem;
+    background: var(--deck);
+    border-bottom: 1px solid var(--rule);
+}
+
+.top-bar .wordmark {
+    font-size: 1.1rem;
+    min-width: 0;
+    overflow: hidden;
+}
+
+/* The cog and Sign out sit together in the top-right corner at every width. */
+.top-bar .settings-slot,
+.top-bar > button {
+    flex: none;
+}
+
+.top-bar .settings-slot {
+    margin-left: auto;
+}
+
+.icon-button {
+    display: inline-grid;
+    place-items: center;
+    padding: 0.4rem;
+}
+
+.icon {
+    width: 1.35rem;
+    height: 1.35rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linejoin: round;
+}
+
+.workspace {
+    display: grid;
+    grid-template-columns: 16rem minmax(0, 1fr);
+    min-height: calc(100vh - 3.25rem);
+}
+
+/* Watchlist rail */
+
+.lists {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1.25rem 0.75rem;
+    background: var(--deck);
+    border-right: 1px solid var(--rule);
+}
+
+.lists h2 {
+    padding: 0 0.5rem;
+    font-size: 0.93rem;
+    color: var(--muted);
+    font-weight: 500;
+}
+
+.lists ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 2px;
+}
+
+.list-pick {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    text-align: left;
+    background: transparent;
+    border-color: transparent;
+    font-weight: 400;
+}
+
+.list-pick .count {
+    color: var(--muted);
+}
+
+.list-pick[aria-current="true"] {
+    background: var(--raise);
+    border-color: var(--rule);
+    box-shadow: inset 3px 0 0 var(--signal);
+    font-weight: 500;
+}
+
+.create {
+    display: flex;
+    gap: 0.4rem;
+    margin-top: auto;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--rule);
+}
+
+.create input {
+    flex: 1;
+}
+
+/* Selected watchlist */
+
+.list-view {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1.5rem clamp(1rem, 3vw, 2.25rem);
+    max-width: 72rem;
+}
+
+.list-head {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.list-head h2 {
+    font-size: 1.6rem;
+    letter-spacing: -0.01em;
+}
+
+.list-head .actions {
+    display: flex;
+    gap: 0.25rem;
+    margin-left: auto;
+}
+
+.search {
+    display: flex;
+    gap: 0.5rem;
+    max-width: 36rem;
+}
+
+.search input {
+    flex: 1;
+}
+
+.results {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-width: 36rem;
+    border-radius: var(--radius);
+    overflow: hidden;
+}
+
+.results:not(:empty) {
+    border: 1px solid var(--rule);
+}
+
+.results li {
+    display: grid;
+    grid-template-columns: 5.5rem minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.45rem 0.6rem 0.45rem 0.85rem;
+    background: var(--deck);
+}
+
+.results li + li {
+    border-top: 1px solid var(--rule);
+}
+
+.results .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.results .venue {
+    color: var(--muted);
+    font-size: 0.87rem;
+}
+
+.symbol {
+    font-weight: 600;
+    letter-spacing: 0.01em;
+}
+
+.table-wrap {
+    overflow-x: auto;
+    background: var(--deck);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+}
+
+.table-wrap .empty {
+    padding: 2rem 1.25rem;
+}
+
+/* Quote rows: symbol and name, today's sparkline, price and move. */
+
+.quote-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.quote-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+}
+
+.quote-row + .quote-row {
+    border-top: 1px solid var(--row-rule);
+}
+
+.quote-row .pick {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 7.5rem 8.5rem;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.7rem 0.5rem 0.7rem 1rem;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    font-weight: 400;
+}
+
+.quote-row .pick:hover:not(:disabled) {
+    background: var(--row-hover);
+}
+
+.quote-row .pick[aria-current="true"] {
+    background: var(--raise);
+    box-shadow: inset 3px 0 0 var(--signal);
+}
+
+.quote-row .id,
+.quote-row .px {
+    display: grid;
+    gap: 0.1rem;
+    min-width: 0;
+}
+
+.quote-row .id .symbol {
+    font-size: 1.02rem;
+}
+
+.quote-row .id .name {
+    color: var(--muted);
+    font-size: 0.9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.quote-row .px {
+    justify-items: end;
+}
+
+.quote-row .px .last {
+    font-weight: 600;
+    font-size: 1.02rem;
+}
+
+.quote-row .drop {
+    margin-right: 0.5rem;
+    padding: 0.2rem 0.55rem;
+    font-size: 1.1rem;
+    line-height: 1;
+}
+
+.spark-slot {
+    display: block;
+    height: 2.5rem;
+}
+
+.spark {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+/* Direction colours shared by sparklines, the panel chart, moves and badges. */
+.up {
+    --dir: var(--up);
+}
+
+.down {
+    --dir: var(--down);
+}
+
+.flat {
+    --dir: var(--muted);
+}
+
+.spark .line,
+.chart .line {
+    fill: none;
+    stroke: var(--dir);
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+}
+
+.spark .dot,
+.chart .dot {
+    fill: var(--dir);
+}
+
+.spark .prev,
+.chart .prev {
+    stroke: var(--muted);
+    stroke-width: 1;
+    stroke-dasharray: 1.5 3;
+    vector-effect: non-scaling-stroke;
+}
+
+.fade-top {
+    stop-color: var(--dir);
+    stop-opacity: 0.32;
+}
+
+.fade-bottom {
+    stop-color: var(--dir);
+    stop-opacity: 0;
+}
+
+.move {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--dir);
+    font-size: 0.93rem;
+    white-space: nowrap;
+}
+
+.badge {
+    display: inline-grid;
+    place-items: center;
+    width: 1.05rem;
+    height: 1.05rem;
+    border-radius: 50%;
+    background: var(--dir);
+    color: var(--deck);
+    flex: none;
+}
+
+.badge svg {
+    width: 0.8rem;
+    height: 0.8rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}

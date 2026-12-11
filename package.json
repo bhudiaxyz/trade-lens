@@ -10,7 +10,9 @@
         "build": "tsc --noEmit && vite build",
         "typecheck": "tsc --noEmit",
         "preview": "vite preview --port 5392 --strictPort",
-        "format": "prettier --write \"src/**/*.{ts,css}\" vite.config.ts index.html"
+        "format": "prettier --write \"src/**/*.{ts,css}\" vite.config.ts index.html",
+        "functions:check": "deno check src/supabase/functions/market/index.ts",
+        "functions:deploy": "supabase --workdir src functions deploy market"
     },
     "dependencies": {
         "@supabase/supabase-js": "^2.120.0",
@@ -18,7 +20,9 @@
     },
     "devDependencies": {
         "@types/three": "^0.185.4",
+        "deno": "^2.9.9",
         "prettier": "^3.9.10",
+        "supabase": "^3.6.0",
         "typescript": "^5.9.3",
         "vite": "^8.2.2"
     },

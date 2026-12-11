@@ -1,21 +1,64 @@
--- Trade Lens: a shared catalogue of instruments (stocks, indices, funds, ...), and each user's named watchlists of
--- them. Supabase (PostgreSQL) only.
+-- Trade Lens: a shared catalogue of instruments (stocks, indices, funds, ...), each user's profile (their name), and
+-- their named watchlists of instruments. Supabase (PostgreSQL) only.
 --
 -- instrument is shared reference data with no owner: every signed-in user reads all of it and may add instruments
 -- that are missing, but only the service role (SQL editor, data imports) corrects or deletes them.
--- watchlist and watchlist_item belong to the signed-in user (auth.uid()), and row-level security limits writes to
--- their own rows. The browser ships the public anon key, so these grants and policies are the only thing between it
--- and the data: here anon gets nothing (db/supabase-anon.sql then opens instrument, and only instrument, to reads).
+-- user_profile, watchlist and watchlist_item belong to the signed-in user (auth.uid()), and row-level security
+-- limits reads and writes to their own rows. The browser ships the public anon key, so these grants and policies are
+-- the only thing between it and the data: here anon gets nothing (db/supabase-anon.sql then opens instrument, and
+-- only instrument, to reads).
 --
 -- Run in the Supabase SQL editor. Re-runnable. Then add trade_lens under Project Settings > Data API >
 -- Exposed schemas, or the REST API answers 406.
 --
 -- A user follows an instrument by putting it in a watchlist; removing it deletes only the watchlist_item row.
--- Deleting a watchlist, or (service role) an instrument, cascades to its items.
+-- Deleting a watchlist, or (service role) an instrument, cascades to its items. Deleting an account removes its
+-- profile, and with it the watchlists.
 
 BEGIN;
 
 CREATE SCHEMA IF NOT EXISTS trade_lens;
+
+
+-- One row per user, made when their account is created (trade_lens_new_user below); they add their name in the app,
+-- so the names are NULL until then. Watchlists hang off it.
+CREATE TABLE IF NOT EXISTS trade_lens.user_profile (
+    user_id    UUID PRIMARY KEY DEFAULT auth.uid() REFERENCES auth.users (id) ON DELETE CASCADE,
+    first_name TEXT CHECK (length(btrim(first_name)) BETWEEN 1 AND 100),
+    last_name  TEXT CHECK (length(btrim(last_name)) BETWEEN 1 AND 100),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- The database keeps the timestamps, whoever writes the row (a client, the SQL editor, the service role): created_at
+-- never changes after the insert, and updated_at is the time of the latest update.
+CREATE OR REPLACE FUNCTION trade_lens.touch_updated_at() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+    NEW.created_at := OLD.created_at;
+    NEW.updated_at := now();
+    RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS user_profile_updated_at ON trade_lens.user_profile;
+CREATE TRIGGER user_profile_updated_at BEFORE UPDATE ON trade_lens.user_profile
+    FOR EACH ROW EXECUTE FUNCTION trade_lens.touch_updated_at();
+
+-- Every account gets a profile as it's created. SECURITY DEFINER because the insert happens during sign-up, before
+-- the user has a session to pass the row-level security check with; it inserts only the new account's own row.
+CREATE OR REPLACE FUNCTION trade_lens.create_user_profile() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = '' AS $$
+BEGIN
+    INSERT INTO trade_lens.user_profile (user_id) VALUES (NEW.id) ON CONFLICT (user_id) DO NOTHING;
+    RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS trade_lens_new_user ON auth.users;
+CREATE TRIGGER trade_lens_new_user AFTER INSERT ON auth.users
+    FOR EACH ROW EXECUTE FUNCTION trade_lens.create_user_profile();
+
+-- Accounts made before the trigger existed.
+INSERT INTO trade_lens.user_profile (user_id) SELECT id FROM auth.users ON CONFLICT (user_id) DO NOTHING;
+
 
 CREATE TABLE IF NOT EXISTS trade_lens.instrument (
     id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -40,15 +83,31 @@ CREATE TABLE IF NOT EXISTS trade_lens.instrument (
     UNIQUE (symbol, exchange)
 );
 
+
 CREATE TABLE IF NOT EXISTS trade_lens.watchlist (
     id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    owner      UUID NOT NULL DEFAULT auth.uid() REFERENCES auth.users (id) ON DELETE CASCADE,
+    user_id    UUID NOT NULL DEFAULT auth.uid() REFERENCES trade_lens.user_profile (user_id) ON DELETE CASCADE,
     name       TEXT NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 80),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (owner, name)
+    UNIQUE (user_id, name)
 );
 
--- An item belongs to its watchlist's owner; the "own rows" policy below checks that through watchlist_id.
+-- Earlier versions keyed watchlists on owner (a reference to auth.users). Move them onto user_id and user_profile
+-- in place, keeping every row; every owner has a profile by now (the backfill above).
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_schema = 'trade_lens' AND table_name = 'watchlist' AND column_name = 'owner') THEN
+        ALTER TABLE trade_lens.watchlist RENAME COLUMN owner TO user_id;
+        ALTER TABLE trade_lens.watchlist DROP CONSTRAINT watchlist_owner_fkey;
+        ALTER TABLE trade_lens.watchlist ADD CONSTRAINT watchlist_user_id_fkey
+            FOREIGN KEY (user_id) REFERENCES trade_lens.user_profile (user_id) ON DELETE CASCADE;
+        ALTER TABLE trade_lens.watchlist RENAME CONSTRAINT watchlist_owner_name_key TO watchlist_user_id_name_key;
+    END IF;
+END $$;
+
+
+-- An item belongs to its watchlist's user; the "own rows" policy below checks that through watchlist_id.
 CREATE TABLE IF NOT EXISTS trade_lens.watchlist_item (
     watchlist_id  BIGINT NOT NULL REFERENCES trade_lens.watchlist (id) ON DELETE CASCADE,
     instrument_id BIGINT NOT NULL REFERENCES trade_lens.instrument (id) ON DELETE CASCADE,
@@ -59,16 +118,25 @@ CREATE TABLE IF NOT EXISTS trade_lens.watchlist_item (
 -- The primary key covers the watchlist side; this one stops deleting an instrument scanning every item.
 CREATE INDEX IF NOT EXISTS watchlist_item_instrument ON trade_lens.watchlist_item (instrument_id);
 
+
 -- Access: nothing for anon; signed-in users as described at the top, enforced by the grants and policies below.
 REVOKE ALL ON SCHEMA trade_lens FROM anon;
 REVOKE ALL ON ALL TABLES IN SCHEMA trade_lens FROM anon;
 GRANT USAGE ON SCHEMA trade_lens TO authenticated;
-REVOKE ALL ON trade_lens.instrument, trade_lens.watchlist, trade_lens.watchlist_item FROM authenticated;
+REVOKE ALL ON trade_lens.instrument, trade_lens.watchlist, trade_lens.watchlist_item, trade_lens.user_profile
+    FROM authenticated;
 GRANT SELECT, INSERT ON trade_lens.instrument TO authenticated;
 GRANT SELECT, INSERT, DELETE ON trade_lens.watchlist, trade_lens.watchlist_item TO authenticated;
 GRANT UPDATE (name) ON trade_lens.watchlist TO authenticated;  -- renaming is the only update
+-- Users read and change their own name. INSERT covers a missing row (the app saves with an upsert); the row is
+-- deleted only with the account, and the timestamps are the database's own.
+GRANT SELECT, INSERT (first_name, last_name), UPDATE (first_name, last_name) ON trade_lens.user_profile
+    TO authenticated;
+-- Trigger functions only: nobody calls these directly.
+REVOKE ALL ON FUNCTION trade_lens.touch_updated_at(), trade_lens.create_user_profile() FROM PUBLIC, anon, authenticated;
 
 ALTER TABLE trade_lens.instrument     ENABLE ROW LEVEL SECURITY;
+ALTER TABLE trade_lens.user_profile   ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trade_lens.watchlist      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trade_lens.watchlist_item ENABLE ROW LEVEL SECURITY;
 
@@ -76,16 +144,19 @@ DROP POLICY IF EXISTS "catalogue" ON trade_lens.instrument;
 CREATE POLICY "catalogue" ON trade_lens.instrument FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 -- (select auth.uid()) rather than auth.uid(): evaluated once per query, not once per row.
+DROP POLICY IF EXISTS "own row" ON trade_lens.user_profile;
+CREATE POLICY "own row" ON trade_lens.user_profile FOR ALL TO authenticated
+    USING (user_id = (SELECT auth.uid())) WITH CHECK (user_id = (SELECT auth.uid()));
 DROP POLICY IF EXISTS "own rows" ON trade_lens.watchlist;
 DROP POLICY IF EXISTS "own rows" ON trade_lens.watchlist_item;
 CREATE POLICY "own rows" ON trade_lens.watchlist FOR ALL TO authenticated
-    USING (owner = (SELECT auth.uid())) WITH CHECK (owner = (SELECT auth.uid()));
+    USING (user_id = (SELECT auth.uid())) WITH CHECK (user_id = (SELECT auth.uid()));
 -- WITH CHECK stops a client putting items in another user's watchlist (items have no UPDATE grant to move them).
 CREATE POLICY "own rows" ON trade_lens.watchlist_item FOR ALL TO authenticated
     USING (EXISTS (SELECT 1 FROM trade_lens.watchlist w
-                   WHERE w.id = watchlist_id AND w.owner = (SELECT auth.uid())))
+                   WHERE w.id = watchlist_id AND w.user_id = (SELECT auth.uid())))
     WITH CHECK (EXISTS (SELECT 1 FROM trade_lens.watchlist w
-                        WHERE w.id = watchlist_id AND w.owner = (SELECT auth.uid())));
+                        WHERE w.id = watchlist_id AND w.user_id = (SELECT auth.uid())));
 
 COMMIT;
 

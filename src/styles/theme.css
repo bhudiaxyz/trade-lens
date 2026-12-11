@@ -1,0 +1,113 @@
+/* The theme: colour variables for both themes, and base element styles. Colours are only ever set here. */
+
+/* Trade Lens: a trading-desk theme, dark by default, light when <html data-theme="light"> (Settings).
+   Navy-slate surfaces, one amber accent for actions; green and red are kept for price direction. */
+
+:root {
+    --ink: #0c1420; /* page */
+    --deck: #121c2b; /* panels */
+    --raise: #1a2638; /* inputs, hover */
+    --raise-hover: #213049;
+    --rule: #233349;
+    --rule-hover: #34476a;
+    --row-rule: rgb(35 51 73 / 0.6);
+    --row-hover: rgb(26 38 56 / 0.7);
+    --text: #e6ecf5;
+    --muted: #8d9bb2;
+    --signal: #f2b33d; /* actions */
+    --signal-hover: #f7c260;
+    --signal-ink: #1b1405; /* text on amber */
+    --focus: #f2b33d;
+    --up: #31c48d;
+    --down: #f26b6b;
+    --glow: #16243a; /* splash centre */
+    --glass: rgb(18 28 43 / 0.88); /* sign-in panel over the splash */
+    --shadow: rgb(0 0 0 / 0.45);
+    --chart-up: 0.2;
+    --chart-down: 0.16;
+    --study-a: #5aa9ff; /* indicator lines: clear of amber (actions) and green and red (direction) */
+    --study-b: #b78cff;
+    --study-c: #e8e1c8;
+
+    --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --radius: 6px;
+
+    color-scheme: dark;
+    font-family: var(--font);
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--text);
+    background: var(--ink);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Light: cool paper-grey surfaces; the amber darkens for focus rings so they stay visible on white. */
+:root[data-theme="light"] {
+    --ink: #eef1f6;
+    --deck: #ffffff;
+    --raise: #f3f5f9;
+    --raise-hover: #e7ecf3;
+    --rule: #d3dae5;
+    --rule-hover: #aab6c8;
+    --row-rule: #e5e9f0;
+    --row-hover: #f5f7fa;
+    --text: #142033;
+    --muted: #586780;
+    --signal: #f2b33d;
+    --signal-hover: #e5a425;
+    --signal-ink: #1b1405;
+    --focus: #a86f00;
+    --up: #13875c;
+    --down: #cf3a46;
+    --glow: #ffffff;
+    --glass: rgb(255 255 255 / 0.9);
+    --shadow: rgb(20 32 51 / 0.14);
+    --chart-up: 0.22;
+    --chart-down: 0.16;
+    --study-a: #1f6fd1;
+    --study-b: #7c46d0;
+    --study-c: #4a4f5c;
+
+    color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+}
+
+h1,
+h2,
+h3 {
+    margin: 0;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+h2 {
+    font-size: 1.2rem;
+}
+
+p {
+    margin: 0;
+}
+
+:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}

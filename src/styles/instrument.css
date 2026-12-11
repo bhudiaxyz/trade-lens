@@ -1,0 +1,274 @@
+/* The instrument panel: quote, chart card, studies, history and stats. */
+
+/* Instrument panel */
+
+.instrument {
+    display: none;
+}
+
+.has-detail .instrument {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    padding: 1rem clamp(1rem, 3vw, 2.25rem) 1.5rem;
+    border-left: 1px solid var(--rule);
+    min-width: 0;
+}
+
+.instrument-head .crumbs {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.2rem;
+    color: var(--muted);
+}
+
+.instrument-head .back {
+    padding: 0.3rem 0.6rem;
+    margin-left: -0.6rem;
+    color: var(--text);
+}
+
+.instrument-head .venue {
+    padding-left: 0.75rem;
+    border-left: 1px solid var(--rule);
+}
+
+.instrument-head h2 {
+    font-size: 1.75rem;
+    letter-spacing: -0.01em;
+}
+
+.quote-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem 1rem;
+}
+
+.quote .last {
+    font-size: 2.1rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.quote .move {
+    font-size: 1.15rem;
+}
+
+.quote .move .badge {
+    width: 1.25rem;
+    height: 1.25rem;
+}
+
+.quote .as-of {
+    margin-top: 0.2rem;
+    color: var(--muted);
+    font-size: 0.93rem;
+}
+
+.chart-card {
+    background: var(--deck);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.chart-box {
+    padding: 0.75rem 0.5rem 0;
+}
+
+.chart-box[aria-busy="true"] {
+    opacity: 0.55;
+}
+
+.chart {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.chart .grid {
+    stroke: var(--row-rule);
+    stroke-width: 1;
+}
+
+.chart .axis,
+.chart .none {
+    fill: var(--muted);
+    font-size: 13px;
+    font-family: var(--font);
+}
+
+.chart .prev-label {
+    fill: var(--text);
+    font-size: 13px;
+    font-family: var(--font);
+}
+
+.chart .volume .up {
+    fill: var(--up);
+    opacity: 0.35;
+}
+
+.chart .volume .down {
+    fill: var(--down);
+    opacity: 0.35;
+}
+
+.chart .study-a,
+.chart .study-b,
+.chart .study-c {
+    fill: none;
+    stroke-width: 1.6;
+    vector-effect: non-scaling-stroke;
+}
+
+.chart .study-a {
+    stroke: var(--study-a);
+}
+
+.chart .study-b {
+    stroke: var(--study-b);
+}
+
+.chart .study-c {
+    stroke: var(--study-c);
+}
+
+.chart .dashed {
+    stroke-dasharray: 5 4;
+}
+
+.chart .band {
+    fill: var(--study-b);
+    opacity: 0.08;
+}
+
+.chart .legend {
+    font-size: 13px;
+    font-family: var(--font);
+}
+
+.chart .legend tspan {
+    stroke: none;
+}
+
+.chart .legend .axis {
+    fill: var(--muted);
+}
+
+.chart .legend .study-a {
+    fill: var(--study-a);
+}
+
+.chart .legend .study-b {
+    fill: var(--study-b);
+}
+
+.chart .legend .study-c {
+    fill: var(--study-c);
+}
+
+.chart.pane {
+    border-top: 1px solid var(--row-rule);
+}
+
+.ranges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    padding: 0.5rem 0.75rem 0.75rem;
+    border-top: 1px solid var(--rule);
+}
+
+.ranges.studies {
+    padding-top: 0.4rem;
+}
+
+.ranges.studies button {
+    font-size: 0.87rem;
+    padding: 0.3rem 0.65rem;
+}
+
+.history-scroll {
+    max-height: 18rem;
+    overflow: auto;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    background: var(--deck);
+}
+
+.history table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.93rem;
+}
+
+.history th,
+.history td {
+    padding: 0.35rem 0.75rem;
+    text-align: right;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--row-rule);
+}
+
+.history th[scope="row"],
+.history thead th:first-child {
+    text-align: left;
+    font-weight: 400;
+}
+
+.history thead th {
+    position: sticky;
+    top: 0;
+    background: var(--deck);
+    color: var(--muted);
+    font-weight: 500;
+}
+
+.history .dir.up {
+    color: var(--up);
+}
+
+.history .dir.down {
+    color: var(--down);
+}
+
+.ranges button {
+    padding: 0.35rem 0.8rem;
+    font-size: 0.93rem;
+}
+
+.ranges button[aria-pressed="true"] {
+    color: var(--text);
+    background: var(--raise);
+    border-color: var(--rule);
+}
+
+.stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 0 1.5rem;
+}
+
+.stats dl {
+    margin: 0;
+}
+
+.stats dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.4rem 0.25rem;
+    border-bottom: 1px solid var(--row-rule);
+}
+
+.stats dt {
+    color: var(--muted);
+}
+
+.stats dd {
+    margin: 0;
+    font-weight: 500;
+}

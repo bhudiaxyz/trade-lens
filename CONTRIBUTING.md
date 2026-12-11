@@ -6,7 +6,7 @@ Technical design and contributor notes for Trade Lens. `README.md` stays user-fa
 
 1. [Goals](#1-goals)
 2. [Architecture](#2-architecture)
-3. [Market data](#3-market-data)
+3. [Data](#3-data)
 4. [Analysis and signals](#4-analysis-and-signals)
 5. [Rendering](#5-rendering)
 6. [UI](#6-ui)
@@ -14,54 +14,161 @@ Technical design and contributor notes for Trade Lens. `README.md` stays user-fa
 
 ## 1. Goals
 
-TODO.
+- Follow instruments: a shared catalogue of stocks, indices and other instruments, and for each user a private profile and named watchlists.
+- Analyse them: market data and indicators (sections 3 to 5); signals aren't built yet.
+- A static site: TypeScript and Vite in the browser, Supabase for sign-in and storage, deployed to GitHub Pages. The only server code is one Supabase Edge Function, `market`, which fetches prices (section 3).
 
 ## 2. Architecture
 
-_TODO: the rest of the source layout._
+```text
+src/
+  main.ts                 entry: imports the styles; swaps sign-in and app on auth changes
+  vite-env.d.ts           types for the VITE_SUPABASE_* env values
+  styles/                 imported by main.ts in this order (the cascade depends on it)
+    theme.css             colour variables for both themes, base elements (section 6)
+    components.css        controls, buttons, wordmark and emblem
+    sign-in.css           signed-out screen
+    workspace.css         top bar, watchlist rail, list, quote rows, direction colours
+    instrument.css        instrument panel, chart card, studies, history, stats
+    layout.css            breakpoints for the signed-in view (1180 px, 760 px)
+    dialog.css            Settings and the ask() dialogs
+  data/
+    supabase.ts           supabase-js client, scoped to the trade_lens schema
+    database.types.ts     types for db/schema.sql
+    user-profile.ts       the signed-in user's name
+    watchlists.ts         watchlist and catalogue queries
+    market.ts             prices, through the market function, with a one-minute cache
+  analysis/
+    indicators.ts         moving averages, Bollinger Bands, RSI, MACD, volatility
+  ui/
+    dom.ts                el() and svg() element builders, error messages
+    format.ts             price, currency, percent, number and date formatting
+    dialog.ts             ask(): Trade Lens dialogs in place of confirm() and prompt()
+    preferences.ts        saved theme, chart range and indicators (localStorage)
+    settings.ts           the Settings button and dialog
+    sign-in.ts            signed-out screen and its backdrop; signed-in top bar
+    emblem.ts             emblem and wordmark
+    watchlists.ts         signed-in view: watchlist rail, search, list actions
+    quote-rows.ts         a watchlist's quote rows, and filling in their prices
+    instrument.ts         instrument panel: quote, chart, range and study toggles
+    instrument-tables.ts  the panel's stats grid and history table
+    chart-options.ts      chart ranges and studies, and their labels
+    charts/
+      shared.ts           geometry and helpers shared by the charts
+      sparkline.ts        watchlist-row sparkline and move badge
+      price.ts            price chart, with volume, moving averages and Bollinger Bands
+      panes.ts            RSI, MACD and volatility panes
+  supabase/               Supabase CLI workdir (Deno, not part of the Vite build)
+    functions/
+      market/index.ts     the market Edge Function
+      _shared/market/
+        types.ts          request, response and provider types, shared with the browser
+        providers.ts      provider registry
+        yahoo.ts          Yahoo Finance provider
+db/                       Supabase SQL (section 3)
+public/                   icon.svg, rendered PNG icons, manifest.webmanifest
+```
 
-- `src/data/supabase.ts`: the supabase-js client, scoped to the `trade_lens` schema. It's `null` when `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` aren't set, and the app says so instead of failing.
-- `src/data/database.types.ts`: types for `db/schema.sql` in the shape the Supabase type generator produces. Written by hand for now; replace it with `npx supabase gen types typescript --project-id <id> --schema trade_lens` output, and keep it in step with the schema.
-- `src/data/watchlists.ts`: watchlist and catalogue queries. Row-level security does the per-user filtering.
-- `src/ui/account.ts`: magic-link sign-in and sign-out. `src/ui/watchlists.ts`: list, create, rename and delete watchlists, and catalogue search to add instruments. `src/ui/dom.ts`: element builder (text via `textContent` only) and error messages.
+- Dependencies run one way: `ui/` uses `data/` and `analysis/`, never the reverse; `analysis/` has no DOM. Within `ui/`, shared vocabulary (`chart-options.ts`, `preferences.ts`, `format.ts`, `dom.ts`) imports nothing from the screens. Values more than one module relies on are named once: `MAX_INSTRUMENTS` and `QUOTE_TTL_MS` in `_shared/market/types.ts` (the function and the browser), `WATCHLIST_NAME_MAX` in `data/watchlists.ts` and `PROFILE_NAME_MAX` in `data/user-profile.ts` (matching the schema's CHECKs), the indicator periods in `PERIODS` in `analysis/indicators.ts` (the maths and the chart labels).
+- Each file opens with a comment saying what it's for, then its imports, then constants, then types, then exported variables and functions.
+- Screens are functions that build DOM and keep their state in closures; there are no classes. Anything that holds a listener or timer gives a way to release it: `renderInstrument` returns a cleanup function (its Settings listener is tied to an `AbortController`), and the watchlist refresh timer stops itself once its view leaves the page.
+- `main.ts` listens to `onAuthStateChange`. It fires once with the stored session, then on every sign-in, sign-out and token refresh; the page rebuilds only when the user changes, and the rebuild is deferred out of the callback, as supabase-js advises.
+- `data/supabase.ts` is `null` when `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` aren't set, and the app shows a notice instead of failing. The session lives in localStorage and refreshes itself; every request carries the user's token, which is what `auth.uid()` in the database policies reads.
+- `data/database.types.ts` is written by hand in the shape the Supabase type generator produces. Replace it with `npx supabase gen types typescript --project-id <id> --schema trade_lens` output, and keep it in step with `db/schema.sql` either way.
+- `data/watchlists.ts` and `data/user-profile.ts` don't filter by user: row-level security returns only the signed-in user's rows. `searchInstruments` strips everything but symbol and name characters, because the query goes into a PostgREST filter string where `,` `(` `)` and the wildcards are syntax.
 
 ### Supabase setup
 
-1. Put `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (anon or publishable key, never `service_role`) in `.env.local`. The deploy workflow reads them from the `github-pages` environment secrets.
-2. Run the `db/` files (below) and expose the `trade_lens` schema.
-3. Authentication > Providers: enable Email.
-4. Authentication > URL Configuration: add `http://localhost:5392/trade-lens/` and the GitHub Pages URL ending `/trade-lens/` as redirect URLs, or magic links land on the wrong page.
-5. Supabase's built-in mail server sends only a few auth emails an hour; set up custom SMTP before inviting other users.
+1. Put `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the anon or publishable key, never `service_role`) in `.env.local`. The deploy workflow reads them from the `github-pages` environment secrets. Vite bakes them into the JavaScript, so they're public by design; the policies in `db/schema.sql` protect the data.
+2. Run the `db/` files in the SQL editor (section 3), then add `trade_lens` under Project Settings > Data API > Exposed schemas, or every request answers 406. After pulling a change to `db/`, re-run `schema.sql` and then `supabase-anon.sql`; existing data stays.
+3. Authentication > Providers: enable Email. There's no sign-up in the app; add users under Authentication > Users. Each new user gets a `user_profile` row automatically and adds their name in Settings.
+4. Deploy the market function: `npx supabase login`, then `npm run functions:deploy -- --project-ref <ref>`, where `<ref>` is the ID at the start of the project URL (`<ref>.supabase.co`), not the project's name. Until it's deployed, prices fail with a CORS error in the console: the gateway answers the preflight for a missing function with a 404.
 
-## 3. Market data
+## 3. Data
 
-_TODO: data sources, formats, caching._
+### Profiles and watchlists (Supabase)
 
-### Watchlists (Supabase)
+Run in the Supabase SQL editor, in order:
 
-`db/schema.sql` creates the `trade_lens` schema. Run these in the Supabase SQL editor, in order: `db/schema.sql`, `db/seed.sql` (sample instruments; set an account's email at the top to also seed sample watchlists for it), `db/supabase-anon.sql`. Then add `trade_lens` under Project Settings > Data API > Exposed schemas. `db/clean.sql` drops the whole schema and its data, so you can rebuild from scratch.
+1. `db/schema.sql`: the `trade_lens` schema, tables, triggers, grants and policies. Re-runnable. It doesn't alter tables that already exist, with one exception: a database from before `user_profile` has its `watchlist.owner` column renamed to `user_id` and pointed at `user_profile`, in place, keeping every watchlist. For any other table change, rebuild with `db/clean.sql` first.
+2. `db/seed.sql`: 74 sample instruments (18 headline indices, 10 STOXX Europe 600 sectors, 46 stocks). Set `seed_email` at the top to also seed five sample watchlists for that account; it stops with an error if no account has that email.
+3. `db/supabase-anon.sql`: public read access to the catalogue. Re-run it after `schema.sql`, which revokes anon's access.
 
-- `instrument`: a shared catalogue of instruments, not owned by any user. Columns: `symbol`, `symbol_alt`, `exchange`, `kind` (stock, index, etf, fund, bond, currency, crypto, commodity, future or option), `name`, `isin`, `currency` (ISO 4217), `country` (ISO 3166 alpha-2), `sector`, `industry`, and `details`, a JSON object for anything else a data source provides. `symbol` is the market's preferred ticker, from the listing exchange or the index provider (AAPL, SPX, UKX). `symbol_alt` holds the Yahoo Finance form (^GSPC, BP.L) where it differs, and is NULL otherwise. Symbols are upper case; one row per symbol and exchange.
-- `watchlist`: a user's named group, unique per user.
-- `watchlist_item`: an instrument in a user's watchlist. Following an instrument means putting it in a watchlist; deleting the item removes it from that group only. Deleting a watchlist removes its items.
+`db/clean.sql` drops the whole schema and its data so you can rebuild from scratch. There's no undo.
 
-Signed-in users can read the whole catalogue and add missing instruments, but can't change or delete them; only the service role can (SQL editor, data imports). Each watchlist has an `owner` (defaults to `auth.uid()`), and its items belong to that owner through `watchlist_id`. Signed-in users can write only their own watchlists and items, enforced by row-level security, and the only update allowed is renaming a watchlist. `db/supabase-anon.sql` makes the instrument catalogue publicly readable (anon `SELECT` on `instrument` only). Watchlists are never public: only their signed-in owner can read or write them, so a plain `select` returns just the user's own lists. Without that file, anon has no access at all.
+Tables:
+
+- `instrument`: the shared catalogue, not owned by any user. Columns: `symbol`, `symbol_alt`, `exchange`, `kind` (stock, index, etf, fund, bond, currency, crypto, commodity, future or option), `name`, `isin`, `currency` (ISO 4217), `country` (ISO 3166 alpha-2), `sector`, `industry`, and `details`, a JSON object for anything else a data source provides. `symbol` is the market's preferred ticker, from the listing exchange or the index provider (AAPL, SPX, UKX). `symbol_alt` holds the Yahoo Finance form (^GSPC, BP.L) where it differs, and is NULL otherwise. Symbols are upper case; one row per symbol and exchange, and `exchange` is `''` when not recorded (indices, unknown venues).
+- `user_profile`: one row per account, holding the user's `first_name` and `last_name` (each 1 to 100 characters, NULL until given) with `created_at` and `updated_at`. A trigger on `auth.users` makes the row when an account is created, and `schema.sql` backfills accounts made before that, so every user has one. Another trigger keeps the timestamps: `created_at` never changes after the insert, and `updated_at` moves on every update, whoever writes the row. Deleting the account deletes the profile.
+- `watchlist`: a user's named group. `user_id` defaults to `auth.uid()` and references `user_profile`, so deleting an account removes its profile and then its watchlists. Names are unique per user.
+- `watchlist_item`: an instrument in a watchlist, owned through `watchlist_id`. Following an instrument means putting it in a watchlist; deleting the item removes it from that group only. Deleting a watchlist removes its items.
+
+Access:
+
+| | anon | signed-in user | service role |
+| --- | --- | --- | --- |
+| `instrument` | read (with `supabase-anon.sql`) | read, add | everything |
+| `user_profile` | none | own row: read, set the name | everything (but the timestamps stay the database's) |
+| `watchlist` | none | own rows: read, create, rename, delete | everything |
+| `watchlist_item` | none | own watchlists' items: read, add, remove | everything |
+
+Writes the policies refuse to a signed-in user fail with error `42501` on insert; updates and deletes of other users' rows succeed with 0 rows. Items have no update grant, so they can't be moved between watchlists. A profile can't be deleted, given to another user, or have its timestamps set by a signed-in user.
+
+### Market data
+
+Prices come from the `market` Edge Function (`src/supabase/functions/market`). It runs server-side because data sources don't send CORS headers and Yahoo's stats need a cookie. Supabase verifies the caller's JWT, so only signed-in users can call it. It takes a POST with one of:
+
+- `{ instruments: InstrumentRef[] }` (at most 50): today's quote and 1-day series for each, `null` where the source has nothing. Used by the watchlist rows.
+- `{ instrument: InstrumentRef, range }`: today's quote, the series for `range` (1d, 5d, 1mo, 6mo, ytd, 1y, 5y, max) and stats. Used by the instrument panel.
+
+Either can name a `provider`; the default is the `MARKET_PROVIDER` secret, else `yahoo`. Responses are cached per function instance for 60 seconds, and the browser caches quotes for a minute too.
+
+Providers implement `MarketProvider` in `_shared/market/types.ts`: `resolve` (catalogue instrument to the source's symbol, or `null`), `chart` and `stats`. To add one (Google Finance, say), write `_shared/market/<name>.ts` and add it to `PROVIDERS` in `providers.ts`; the browser and the function don't change.
+
+The Yahoo provider uses Yahoo's unofficial endpoints: `v8/finance/chart` for quotes and series, and `v10/finance/quoteSummary` (with a cookie and crumb) for stats. They're undocumented, can change or rate-limit without notice, and aren't licensed for redistribution. It looks instruments up by `symbol_alt`, falling back to `symbol`.
+
+The seed's instrument detail columns (`isin`, `currency`, `country`, `sector`, `industry`) are still empty; nothing writes market data back to the database.
 
 ## 4. Analysis and signals
 
-_TODO: indicators and signal definitions._
+`src/analysis/indicators.ts` computes indicators in the browser from the chart's closes; none of them needs data beyond what the chart already loads. Each returns one value per bar, or null until it has enough history. They're worked out over the loaded range only, so each starts partway in: SMA 50 needs 50 bars.
+
+- Moving averages: simple, 20 and 50 bars.
+- Bollinger Bands: a 20-bar SMA, with bands 2 population standard deviations either side.
+- RSI: Wilder's, 14 bars.
+- MACD: 12- and 26-bar EMAs, a 9-bar signal line and a histogram. Each EMA is seeded with its period's simple average.
+- Volatility: the 20-bar sample standard deviation of log returns, annualised in percent. For intraday bars that's √(bars per trading day × 252); for longer bars, √(bars per year), from the time they cover.
+
+Checked against StockCharts' worked RSI example (70.53) and cases with known answers (flat and steadily rising prices); that check isn't in the repo. _TODO: signal definitions._
 
 ## 5. Rendering
 
-_TODO: three.js scene, charts and visualisations._
+Charts are plain SVG (`ui/charts/`), coloured by `--chart-up` and `--chart-down`:
+
+- The sparkline in each watchlist row: today's closes, with a dotted line at the previous close.
+- The price chart in the instrument panel: closes with a faded area, price gridlines and time labels suited to the range. Volume bars, moving averages and Bollinger Bands are drawn on it when switched on, with a legend in the top left. RSI, MACD and volatility each get a pane underneath, with the same left and right margins so the time axes line up. Indicator lines use `--study-a`, `--study-b` and `--study-c`, which keep clear of amber and of green and red. Over 1D it also shows the previous close. Over 1D it's coloured by the move since yesterday's close; over any other range, by the move across the range.
+
+_TODO: three.js scene and other visualisations._ three.js is installed but not used yet.
 
 ## 6. UI
 
-TODO.
+- **Screens.** Signed out: the splash (`ui/sign-in.ts`, a candlestick chart drawn as SVG from a seeded random walk, so it's the same every load and needs no image file) with the title and the email and password sign-in centred on it. Signed in: a top bar (wordmark, then the Settings cog and Sign out on the right), watchlists down the side (a tab strip under 760 px), and catalogue search above the selected list's quote rows. Each row shows the symbol and name, today's sparkline, the price and the day's move; prices refresh every minute while the tab is visible. Choosing a row opens the instrument panel beside the rows, or in place of them at 1180 px and under. The panel shows the price and move, a chart with range buttons and indicator toggles, and the stats the source has. The History toggle adds a table of the range's bars, newest first: close, change and volume.
+- **Theme.** All colours are CSS variables on `:root` in `src/styles/theme.css`, redefined under `:root[data-theme="light"]`. Dark is the default. Navy-slate surfaces, one amber accent (`--signal`) for actions; green and red (`--up`, `--down`) are kept for price direction. Focus rings use `--focus`, which darkens in the light theme so it stays visible on white. Type is IBM Plex Sans (Google Fonts) with tabular numerals.
+- **Settings.** `ui/settings.ts` is a native `<dialog>` (`showModal()` traps focus, closes on Escape and returns focus). It shows who is signed in (name and email), the theme, the default chart range and the default indicators. **Edit name** (or **Add your name**) opens the Account dialog, an `ask()` with first and last name; the profile is read each time Settings opens. The theme is saved in localStorage as `trade-lens:theme`; an inline script in `index.html` applies it before first paint so a light page never flashes dark. The range is saved as `trade-lens:chart-range` (default 1Y) and is the range the instrument panel opens on. The default indicators are saved as `trade-lens:chart-studies`, a comma-separated list (default: volume only). The toggles on a chart change only that view, not the defaults. Changing the defaults redraws an open chart straight away: Settings fires `trade-lens:studies-changed` on `window`, and the open panel's listener follows it; the listener is removed when the panel closes.
+- **Emblem and icons.** The emblem is a lens over three candlesticks in an uptrend. `ui/emblem.ts` draws it inline, coloured by the theme; `public/icon.svg` is the same mark with fixed colours on a navy tile. `apple-touch-icon.png` (180 px, the one size iOS needs), `icon-192.png` and `icon-512.png` are rendered from `icon.svg` and must be re-rendered when it changes; `manifest.webmanifest` lists them.
+- **Accessibility.** Plain buttons, forms and labels; text inserted with `textContent` only (`ui/dom.ts`); status messages in `role="status"` regions; focus returns to the list after re-renders; the splash's price line doesn't animate under `prefers-reduced-motion`.
+- **Dialogs.** Every pop-up is a Trade Lens dialog, never the browser's `alert`, `confirm` or `prompt`. `ask()` in `ui/dialog.ts` covers confirmations and short forms (Delete, Rename, and the Account dialog's first and last name): a native `<dialog>`, styled by `.dialog` like Settings, with a title, an optional message and any number of required text fields. It resolves to the trimmed field values in order (`[]` for a plain confirmation), or to `null` on Cancel, Escape or a click on the backdrop.
 
 ## 7. Checks and tooling
 
-- `npm run dev`: dev server.
+- `npm run dev`: dev server on <http://localhost:5392/trade-lens/>.
 - `npm run typecheck`.
-- `npm run build`: static site in `dist/`.
+- `npm run build`: typecheck, then a static site in `dist/`.
+- `npm run preview`: serve `dist/` on the same port.
 - `npm run format`: Prettier.
+- `npm run functions:check`: `deno check` the market function.
+- `npm run functions:deploy -- --project-ref <ref>`: deploy it (`supabase --workdir src`, since the CLI's `supabase/` folder lives under `src/`).
+
+Deno and the Supabase CLI are devDependencies, so neither needs a global install. `tsconfig.json` excludes `src/supabase/functions`: that code is Deno, checked by `functions:check`. The browser imports only `_shared/market/types.ts`, which is plain TypeScript.
+
+There's no automated test suite yet. The SQL in `db/` (grants, policies, triggers, seeding and the upgrade from `watchlist.owner`) and the Yahoo provider have been tested against stand-ins (PGlite for Supabase's roles and `auth` schema, a mocked `fetch` for Yahoo), but those harnesses aren't in the repo.

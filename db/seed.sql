@@ -101,9 +101,12 @@ BEGIN
         RETURN;
     END IF;
 
-    INSERT INTO trade_lens.watchlist (owner, name) VALUES
+    -- Watchlists hang off the profile; schema.sql makes one for every account, but don't depend on the order run.
+    INSERT INTO trade_lens.user_profile (user_id) VALUES (me) ON CONFLICT (user_id) DO NOTHING;
+
+    INSERT INTO trade_lens.watchlist (user_id, name) VALUES
         (me, 'Indices'), (me, 'Equity sectors'), (me, 'US tech'), (me, 'Financials'), (me, 'Energy')
-    ON CONFLICT (owner, name) DO NOTHING;
+    ON CONFLICT (user_id, name) DO NOTHING;
 
     INSERT INTO trade_lens.watchlist_item (watchlist_id, instrument_id)
     SELECT w.id, i.id
@@ -117,7 +120,7 @@ BEGIN
         ('Energy', ARRAY['2222', 'BP', 'SHEL', 'XOM'])
     ) AS s (watchlist, symbols)
     CROSS JOIN LATERAL unnest(s.symbols) AS sym
-    JOIN trade_lens.watchlist w ON w.owner = me AND w.name = s.watchlist
+    JOIN trade_lens.watchlist w ON w.user_id = me AND w.name = s.watchlist
     JOIN seed_instrument si ON si.symbol = sym
     JOIN trade_lens.instrument i ON i.symbol = si.symbol AND i.exchange = si.exchange
     ON CONFLICT (watchlist_id, instrument_id) DO NOTHING;

@@ -1,3 +1,5 @@
+// Vite build: served under /trade-lens/ (GitHub Pages), with three.js split into its own chunk.
+
 import { defineConfig } from "vite";
 
 export default defineConfig({

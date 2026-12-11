@@ -1,0 +1,143 @@
+// The instrument panel's price chart: price as a line over a faded area, price labels on the left, time labels
+// underneath, and (for one day) the previous close dotted and labelled; volume bars, moving averages and Bollinger
+// Bands when those studies are on.
+
+import type { Range, Series } from "../../data/market";
+import { bollinger, PERIODS, sma } from "../../analysis/indicators";
+import type { Study } from "../chart-options";
+import { svg } from "../dom";
+import type { Direction } from "../format";
+import { barWidth, empty, fade, LEFT, legend, path, points, RIGHT, ticks, timeLabel, W, xAxis } from "./shared";
+
+const H = 320;
+const TOP = 22; // room for the legend
+const BOTTOM = 28; // room for time labels
+const VOLUME_H = 46; // volume band, inside the plot's bottom
+const PAD = 0.08; // headroom above and below the prices, as a share of their span
+const PRICE_TICKS = 5;
+const TIME_LABELS = 5;
+
+export function priceChart(
+    series: Series,
+    opts: {
+        range: Range;
+        previousClose: number | null;
+        dir: Direction;
+        timeZone: string | null;
+        label: (v: number) => string;
+        studies: ReadonlySet<Study>;
+    }
+): SVGSVGElement {
+    const root = svg("svg", { class: `chart ${opts.dir}`, viewBox: `0 0 ${W} ${H}`, role: "img" });
+    const pts = points(series);
+    if (pts.length < 2) return empty(root, H, "No prices for this period");
+
+    const closes = pts.map((p) => p.c);
+    const ma = opts.studies.has("ma")
+        ? (
+              [
+                  ["study-a", PERIODS.smaFast],
+                  ["study-c", PERIODS.smaSlow],
+              ] as const
+          ).map(([cls, n]) => ({ cls, n, line: sma(closes, n) }))
+        : [];
+    const bands = opts.studies.has("bollinger") ? bollinger(closes) : null;
+    const prev = opts.range === "1d" ? opts.previousClose : null;
+
+    // The scale covers the prices and anything drawn over them.
+    const values = closes.concat(
+        prev ?? [],
+        ...[...ma.map((m) => m.line), bands?.upper ?? [], bands?.lower ?? []].map((l) =>
+            l.filter((v): v is number => v != null)
+        )
+    );
+    let lo = Math.min(...values);
+    let hi = Math.max(...values);
+    const pad = (hi - lo || hi * 0.01 || 1) * PAD;
+    lo -= pad;
+    hi += pad;
+    const plotB = H - BOTTOM;
+    const y = (v: number) => TOP + (plotB - TOP) * (1 - (v - lo) / (hi - lo));
+    const x = xAxis(pts.length);
+
+    for (const v of ticks(lo, hi, PRICE_TICKS)) {
+        const ty = y(v);
+        if (ty < TOP || ty > plotB) continue;
+        root.append(
+            svg("line", { class: "grid", x1: LEFT, y1: ty, x2: W - RIGHT, y2: ty }),
+            svg("text", { class: "axis", x: LEFT - 8, y: ty + 4, "text-anchor": "end" }, opts.label(v))
+        );
+    }
+
+    const tz = opts.timeZone ?? undefined;
+    for (let k = 0; k < TIME_LABELS; k++) {
+        const i = Math.round(((k + 0.5) / TIME_LABELS) * (pts.length - 1));
+        root.append(
+            svg(
+                "text",
+                { class: "axis", x: x(i), y: H - 8, "text-anchor": "middle" },
+                timeLabel(pts[i].t, opts.range, tz)
+            )
+        );
+    }
+
+    const maxV = Math.max(...pts.map((p) => p.v));
+    if (opts.studies.has("volume") && maxV > 0) {
+        const bars = svg("g", { class: "volume" });
+        const w = barWidth(pts.length);
+        pts.forEach((p, i) => {
+            if (!p.v) return;
+            const h = (p.v / maxV) * VOLUME_H;
+            const up = i === 0 || p.c >= pts[i - 1].c;
+            bars.append(svg("rect", { class: up ? "up" : "down", x: x(i) - w / 2, y: plotB - h, width: w, height: h }));
+        });
+        root.append(bars);
+    }
+
+    const line = pts.map((p, i) => `${x(i).toFixed(1)},${y(p.c).toFixed(1)}`).join(" ");
+    const [defs, fill] = fade(opts.dir);
+    root.append(
+        defs,
+        svg("polygon", { class: "area", points: `${LEFT},${plotB} ${line} ${x(pts.length - 1)},${plotB}`, fill })
+    );
+
+    const keys: [string, string][] = [];
+    if (bands) {
+        // The band as one shape: along the upper line, back along the lower.
+        const start = bands.mid.findIndex((v) => v != null);
+        if (start >= 0) {
+            const at = (l: (number | null)[]) =>
+                l.slice(start).map((v, i) => `${x(start + i).toFixed(1)},${y(v as number).toFixed(1)}`);
+            root.append(
+                svg("polygon", { class: "band", points: [...at(bands.upper), ...at(bands.lower).reverse()].join(" ") }),
+                svg("path", { class: "study-b", d: path(bands.upper, x, y) }),
+                svg("path", { class: "study-b", d: path(bands.lower, x, y) }),
+                svg("path", { class: "study-b dashed", d: path(bands.mid, x, y) })
+            );
+            keys.push(["study-b", `BB ${PERIODS.bollinger.n}, ${PERIODS.bollinger.k}`]);
+        }
+    }
+    for (const m of ma) {
+        root.append(svg("path", { class: m.cls, d: path(m.line, x, y) }));
+        keys.push([m.cls, `SMA ${m.n}`]);
+    }
+    if (keys.length) legend(root, keys);
+
+    if (prev != null) {
+        const py = y(prev);
+        root.append(
+            svg("line", { class: "prev", x1: LEFT, y1: py, x2: W - RIGHT, y2: py }),
+            svg(
+                "text",
+                { class: "prev-label", x: W - RIGHT, y: py - 7, "text-anchor": "end" },
+                `Prev. close ${opts.label(prev)}`
+            )
+        );
+    }
+    root.append(
+        svg("polyline", { class: "line", points: line }),
+        svg("circle", { class: "dot", cx: x(pts.length - 1), cy: y(pts[pts.length - 1].c), r: 5 })
+    );
+    root.setAttribute("aria-label", `Price from ${opts.label(closes[0])} to ${opts.label(closes[closes.length - 1])}`);
+    return root;
+}

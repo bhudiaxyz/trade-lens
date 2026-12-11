@@ -1,0 +1,143 @@
+/* Dialogs: Settings, and ask() (ui/dialog.ts) in place of the browser's confirm and prompt */
+
+.dialog {
+    width: min(92vw, 22rem);
+    padding: 1.5rem;
+    color: var(--text);
+    background: var(--deck);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    box-shadow: 0 24px 60px var(--shadow);
+}
+
+.dialog::backdrop {
+    background: rgb(5 9 15 / 0.55);
+}
+
+.dialog form {
+    display: grid;
+    gap: 1.25rem;
+}
+
+.dialog fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.dialog legend {
+    margin-bottom: 0.5rem;
+    color: var(--muted);
+    font-size: 0.87rem;
+}
+
+.choices {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+}
+
+.choice {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 0.75rem;
+    background: var(--raise);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    cursor: pointer;
+}
+
+.choice:has(:checked) {
+    border-color: var(--signal);
+    box-shadow: inset 0 0 0 1px var(--signal);
+}
+
+.choices.studies .choice {
+    padding: 0.4rem 0.6rem;
+    font-size: 0.93rem;
+}
+
+.choice input {
+    accent-color: var(--signal);
+    margin: 0;
+}
+
+.dialog > form > button[type="submit"] {
+    justify-self: end;
+}
+
+.dialog .message {
+    color: var(--muted);
+}
+
+.dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+.dialog .account {
+    display: grid;
+    gap: 0.15rem;
+    padding: 0.75rem;
+    background: var(--raise);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+}
+
+.dialog .account .label {
+    color: var(--muted);
+    font-size: 0.87rem;
+}
+
+.dialog .account .name {
+    font-size: 1.05rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.dialog .account .email {
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+/* Under a name, the email is the secondary line. */
+.dialog .account .name:not([hidden]) + .email {
+    color: var(--muted);
+    font-weight: 400;
+}
+
+.dialog .account-actions {
+    margin-top: 0.5rem;
+}
+
+.dialog .field {
+    display: grid;
+    gap: 0.4rem;
+}
+
+.dialog .field label {
+    color: var(--muted);
+    font-size: 0.87rem;
+}
+
+.dialog .hint {
+    color: var(--muted);
+    font-size: 0.82rem;
+}
+
+select {
+    font: inherit;
+    color: var(--text);
+    background: var(--raise);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    padding: 0.55rem 0.75rem;
+}
+
+select:focus-visible {
+    outline: none;
+    border-color: var(--focus);
+    box-shadow: 0 0 0 1px var(--focus);
+}

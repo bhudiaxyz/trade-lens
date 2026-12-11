@@ -44,10 +44,18 @@ export type Database = {
                 Relationships: [];
             };
             watchlist: {
-                Row: { id: number; owner: string; name: string; created_at: string };
+                Row: { id: number; user_id: string; name: string; created_at: string };
                 Insert: { name: string };
                 Update: { name?: string };
-                Relationships: [];
+                Relationships: [
+                    {
+                        foreignKeyName: "watchlist_user_id_fkey";
+                        columns: ["user_id"];
+                        isOneToOne: false;
+                        referencedRelation: "user_profile";
+                        referencedColumns: ["user_id"];
+                    },
+                ];
             };
             watchlist_item: {
                 Row: { watchlist_id: number; instrument_id: number; added_at: string };
@@ -69,6 +77,18 @@ export type Database = {
                         referencedColumns: ["id"];
                     },
                 ];
+            };
+            user_profile: {
+                Row: {
+                    user_id: string;
+                    first_name: string | null; // NULL until the user gives their name
+                    last_name: string | null;
+                    created_at: string;
+                    updated_at: string;
+                };
+                Insert: { first_name?: string | null; last_name?: string | null }; // user_id defaults to auth.uid()
+                Update: { first_name?: string | null; last_name?: string | null };
+                Relationships: [];
             };
         };
         Views: { [_ in never]: never };

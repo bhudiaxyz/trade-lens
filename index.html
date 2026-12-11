@@ -4,7 +4,36 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="description" content="Explore the markets. Discover the signals. Trade with insight." />
+        <meta name="theme-color" content="#0c1420" />
         <title>Trade Lens</title>
+        <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <link rel="manifest" href="/manifest.webmanifest" />
+        <meta property="og:title" content="Trade Lens" />
+        <meta property="og:description" content="Explore the markets. Discover the signals. Trade with insight." />
+        <!-- The saved theme (src/ui/settings.ts), applied before first paint so a light page never flashes dark. -->
+        <script>
+            try {
+                if (localStorage.getItem("trade-lens:theme") === "light") {
+                    document.documentElement.dataset.theme = "light";
+                    document.querySelector('meta[name="theme-color"]').setAttribute("content", "#eef1f6");
+                }
+            } catch {}
+        </script>
+        <style>
+            html {
+                background: #0c1420;
+            }
+            html[data-theme="light"] {
+                background: #eef1f6;
+            }
+        </style>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+            rel="stylesheet"
+        />
     </head>
     <body>
         <div id="app"></div>

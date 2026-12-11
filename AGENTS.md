@@ -4,12 +4,21 @@ Instructions for coding agents working in this repository. Explicit user instruc
 
 ## Project facts
 
-- Trade Lens: a stock market trading and analysis tool. TypeScript, Vite, three.js; package manager npm. `CONTRIBUTING.md` is the design document.
+- Trade Lens: a stock market trading and analysis tool. TypeScript, Vite, three.js, Supabase (`@supabase/supabase-js`); package manager npm. `CONTRIBUTING.md` is the design document.
 - Commands:
   - `npm run dev`: dev server on port 5392 (`/trade-lens/`).
   - `npm run typecheck`.
   - `npm run build`.
   - `npm run format`: Prettier (run it on the files you touch only).
+  - `npm run functions:check`: `deno check` the market Edge Function.
+  - `npm run functions:deploy -- --project-ref <ref>`: deploys it. Deploying is outward-facing; leave it to the user.
+  - There's no test suite yet.
+- Layout: `src/data/` talks to Supabase, `src/analysis/` holds pure indicator maths (no DOM), `src/ui/` builds the DOM, `src/styles/` holds the CSS (imported in order by `src/main.ts`), `db/` holds the Supabase SQL. `src/supabase/` is the Supabase CLI workdir: Edge Functions in Deno, excluded from `tsconfig.json`; the browser imports only `functions/_shared/market/types.ts`. All source lives under `src/`. See `CONTRIBUTING.md` "2. Architecture".
+- Market data providers implement `MarketProvider` and register in `src/supabase/functions/_shared/market/providers.ts`; the browser never calls a data source directly.
+- Security lives in `db/schema.sql` and `db/supabase-anon.sql`: only `instrument` is public; `user_profile`, `watchlist` and `watchlist_item` are readable and writable only by their signed-in user. Never weaken a grant or policy to make something work. Schema changes need matching updates to `src/data/database.types.ts`, and `schema.sql` must stay re-runnable and upgrade an existing database in place without losing data (as it does for `watchlist.owner`).
+- Only the anon or publishable key goes in the browser (`VITE_SUPABASE_ANON_KEY`); never the `service_role` key. Don't read or print `.env.local`.
+- Colours are CSS variables in `src/styles/theme.css`, defined for both themes (`:root` and `:root[data-theme="light"]`); don't hard-code colours elsewhere. Amber (`--signal`) is for actions; green and red are reserved for price direction.
+- The PNG icons in `public/` are rendered from `public/icon.svg`; re-render them when it changes.
 
 ## Working
 
@@ -20,6 +29,9 @@ Instructions for coding agents working in this repository. Explicit user instruc
 - Browser code: no Node-only APIs. Clean up listeners, observers, timers and GPU resources when their lifecycle ends. Avoid allocation and DOM queries in the frame loop.
 - Keep accessibility: focus indicators, labels, keyboard navigation and `prefers-reduced-motion`.
 - Insert names and labels with `textContent`, never raw HTML.
+- Pop-ups use `ask()` (`src/ui/dialog.ts`) or a styled `<dialog>`, never `alert`, `confirm` or `prompt`.
+- File layout: the header comment, the imports, then constants, then types, then exported variables and functions, in that order.
+- Name a value once when more than one module relies on it (see `CONTRIBUTING.md` "2. Architecture").
 - Don't add, remove or upgrade dependencies unless the task needs it.
 
 ## Comments and docs
@@ -30,7 +42,8 @@ Instructions for coding agents working in this repository. Explicit user instruc
 ## Testing and verification
 
 - After a change, run the narrowest relevant check: usually `npm run typecheck`. Add `npm run build` for UI, entry-point or build changes.
-- Visual changes: look at the running app on a desktop and a phone viewport.
+- Visual changes: look at the running app on a desktop and a phone viewport, in both themes.
+- Stop every dev or preview server you start, including the Vite process under it, and never point one at a dummy Supabase URL on the shared port 5392.
 - If something can't be verified, say exactly what and why. Don't claim it works.
 
 ## Safety

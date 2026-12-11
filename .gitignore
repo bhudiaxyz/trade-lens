@@ -20,6 +20,10 @@ ref_images/
 *.tar
 *.gz
 
+# Supabase CLI local state (linked project, CLI versions)
+src/supabase/.temp/
+src/supabase/.branches/
+
 # Local environment and logs
 .env
 .env.*

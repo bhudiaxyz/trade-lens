@@ -1,0 +1,141 @@
+/* Shared pieces: form controls, buttons, the wordmark and emblem. */
+
+/* Controls */
+
+input {
+    font: inherit;
+    color: var(--text);
+    background: var(--raise);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    padding: 0.55rem 0.75rem;
+    min-width: 0;
+}
+
+input::placeholder {
+    color: var(--muted);
+}
+
+input:hover {
+    border-color: var(--rule-hover);
+}
+
+input:focus-visible {
+    outline: none;
+    border-color: var(--focus);
+    box-shadow: 0 0 0 1px var(--focus);
+}
+
+button {
+    font: inherit;
+    font-weight: 500;
+    color: var(--text);
+    background: var(--raise);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    padding: 0.55rem 1rem;
+    cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+    border-color: var(--rule-hover);
+    background: var(--raise-hover);
+}
+
+button:disabled {
+    cursor: default;
+    opacity: 0.55;
+}
+
+button.primary {
+    color: var(--signal-ink);
+    background: var(--signal);
+    border-color: var(--signal);
+}
+
+button.primary:hover:not(:disabled) {
+    background: var(--signal-hover);
+    border-color: var(--signal-hover);
+}
+
+button.quiet {
+    background: transparent;
+    border-color: transparent;
+    color: var(--muted);
+}
+
+button.quiet:hover:not(:disabled) {
+    color: var(--text);
+    background: var(--raise);
+    border-color: var(--rule);
+}
+
+button.danger:hover:not(:disabled) {
+    color: var(--down);
+}
+
+button.small {
+    padding: 0.3rem 0.7rem;
+    font-size: 0.87rem;
+}
+
+.status:empty {
+    display: none;
+}
+
+.status {
+    color: var(--muted);
+    font-size: 0.93rem;
+}
+
+.empty {
+    color: var(--muted);
+}
+
+/* Wordmark: the name set tight, with an amber lens ring before it. */
+
+.wordmark {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    white-space: nowrap;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+}
+
+.emblem {
+    width: 1.15em;
+    height: 1.15em;
+    flex: none;
+}
+
+.emblem .glass {
+    fill: var(--raise);
+}
+
+.emblem .ring {
+    fill: none;
+    stroke: var(--signal);
+    stroke-width: 5;
+}
+
+.emblem .handle {
+    stroke: var(--signal);
+    stroke-width: 7;
+    stroke-linecap: round;
+}
+
+.emblem line {
+    stroke-width: 1.6;
+    stroke-linecap: round;
+}
+
+.emblem .up {
+    fill: var(--up);
+    stroke: var(--up);
+}
+
+.emblem .down {
+    fill: var(--down);
+    stroke: var(--down);
+}
