@@ -12,6 +12,8 @@ import { supabase } from "./data/supabase";
 import { renderSignIn, topBar } from "./ui/sign-in";
 import { mountWatchlists } from "./ui/watchlists";
 import { el } from "./ui/dom";
+import { syncPreferences } from "./ui/preferences";
+import { writePlace } from "./ui/url";
 import { wordmark } from "./ui/emblem";
 
 const app = document.querySelector<HTMLDivElement>("#app");
@@ -38,10 +40,19 @@ if (app) {
             const user = session?.user ?? null;
             // Token refreshes keep the same user; only rebuild when the user changes.
             if ((user?.id ?? null) === userId) return;
+            // On sign-out the address drops the list and instrument; signed out at start-up, it keeps them, so a
+            // bookmark opens there after signing in.
+            if (!user && userId) writePlace({ list: null, item: null }, false);
             userId = user?.id ?? null;
             // supabase-js warns against awaiting its own calls inside this callback, so defer the rebuild.
-            setTimeout(() => {
-                if (!user) return renderSignIn(app, db);
+            setTimeout(async () => {
+                if (!user) {
+                    void syncPreferences(null);
+                    return renderSignIn(app, db);
+                }
+                // The account's preferences first, so Settings and the charts open with them.
+                await syncPreferences(db);
+                if (userId !== user.id) return; // signed out (or in as someone else) meanwhile
                 const body = el("div", { class: "workspace" });
                 app.replaceChildren(topBar(db, user), el("main", { class: "app-main" }, body));
                 mountWatchlists(body, db);
