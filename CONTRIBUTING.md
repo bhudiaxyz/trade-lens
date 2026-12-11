@@ -18,7 +18,20 @@ TODO.
 
 ## 2. Architecture
 
-_TODO: source layout and the responsibilities of each module._
+_TODO: the rest of the source layout._
+
+- `src/data/supabase.ts`: the supabase-js client, scoped to the `trade_lens` schema. It's `null` when `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` aren't set, and the app says so instead of failing.
+- `src/data/database.types.ts`: types for `db/schema.sql` in the shape the Supabase type generator produces. Written by hand for now; replace it with `npx supabase gen types typescript --project-id <id> --schema trade_lens` output, and keep it in step with the schema.
+- `src/data/watchlists.ts`: watchlist and catalogue queries. Row-level security does the per-user filtering.
+- `src/ui/account.ts`: magic-link sign-in and sign-out. `src/ui/watchlists.ts`: list, create, rename and delete watchlists, and catalogue search to add instruments. `src/ui/dom.ts`: element builder (text via `textContent` only) and error messages.
+
+### Supabase setup
+
+1. Put `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (anon or publishable key, never `service_role`) in `.env.local`. The deploy workflow reads them from the `github-pages` environment secrets.
+2. Run the `db/` files (below) and expose the `trade_lens` schema.
+3. Authentication > Providers: enable Email.
+4. Authentication > URL Configuration: add `http://localhost:5392/trade-lens/` and the GitHub Pages URL ending `/trade-lens/` as redirect URLs, or magic links land on the wrong page.
+5. Supabase's built-in mail server sends only a few auth emails an hour; set up custom SMTP before inviting other users.
 
 ## 3. Market data
 

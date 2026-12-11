@@ -6,7 +6,7 @@ Instructions for coding agents working in this repository. Explicit user instruc
 
 - Trade Lens: a stock market trading and analysis tool. TypeScript, Vite, three.js; package manager npm. `CONTRIBUTING.md` is the design document.
 - Commands:
-  - `npm run dev`: dev server on port 5192 (`/trade-lens/`).
+  - `npm run dev`: dev server on port 5392 (`/trade-lens/`).
   - `npm run typecheck`.
   - `npm run build`.
   - `npm run format`: Prettier (run it on the files you touch only).
