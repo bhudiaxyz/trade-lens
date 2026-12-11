@@ -5,7 +5,7 @@
 -- that are missing, but only the service role (SQL editor, data imports) corrects or deletes them.
 -- watchlist and watchlist_item belong to the signed-in user (auth.uid()), and row-level security limits writes to
 -- their own rows. The browser ships the public anon key, so these grants and policies are the only thing between it
--- and the data: here anon gets nothing (db/supabase-anon.sql then opens reads to everyone).
+-- and the data: here anon gets nothing (db/supabase-anon.sql then opens instrument, and only instrument, to reads).
 --
 -- Run in the Supabase SQL editor. Re-runnable. Then add trade_lens under Project Settings > Data API >
 -- Exposed schemas, or the REST API answers 406.

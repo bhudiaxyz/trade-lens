@@ -32,7 +32,7 @@ _TODO: data sources, formats, caching._
 - `watchlist`: a user's named group, unique per user.
 - `watchlist_item`: an instrument in a user's watchlist. Following an instrument means putting it in a watchlist; deleting the item removes it from that group only. Deleting a watchlist removes its items.
 
-Signed-in users can read the whole catalogue and add missing instruments, but can't change or delete them; only the service role can (SQL editor, data imports). Each watchlist has an `owner` (defaults to `auth.uid()`), and its items belong to that owner through `watchlist_id`. Signed-in users can write only their own watchlists and items, enforced by row-level security, and the only update allowed is renaming a watchlist. `db/supabase-anon.sql` makes every row publicly readable, to anon and signed-in users alike, so the app must filter by `owner` to show a user only their own lists. Without that file, anon has no access at all.
+Signed-in users can read the whole catalogue and add missing instruments, but can't change or delete them; only the service role can (SQL editor, data imports). Each watchlist has an `owner` (defaults to `auth.uid()`), and its items belong to that owner through `watchlist_id`. Signed-in users can write only their own watchlists and items, enforced by row-level security, and the only update allowed is renaming a watchlist. `db/supabase-anon.sql` makes the instrument catalogue publicly readable (anon `SELECT` on `instrument` only). Watchlists are never public: only their signed-in owner can read or write them, so a plain `select` returns just the user's own lists. Without that file, anon has no access at all.
 
 ## 4. Analysis and signals
 
