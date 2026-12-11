@@ -1,20 +1,21 @@
--- Sample instruments and watchlists for one user. Run in the Supabase SQL editor after db/schema.sql.
--- Every row needs an owner: sign up in the app first, then put that account's email in `seed_email` below.
+-- Sample instruments for the shared catalogue, and optionally sample watchlists of them for one user.
+-- Run in the Supabase SQL editor after db/schema.sql. For the watchlists, sign up in the app first and put that
+-- account's email in `seed_email` below; leave it NULL to seed only the instruments.
 -- Re-runnable: rows that already exist are left as they are. Each instrument is in at most one watchlist.
 
 DO $$
 DECLARE
-    seed_email CONSTANT TEXT := 'you@example.com';
+    seed_email CONSTANT TEXT := NULL;
     me UUID := (SELECT id FROM auth.users WHERE email = seed_email);
 BEGIN
-    IF me IS NULL THEN
+    IF seed_email IS NOT NULL AND me IS NULL THEN
         RAISE EXCEPTION 'seed.sql: no auth user with email %; sign up first, then set seed_email', seed_email;
     END IF;
 
-    -- Exchange '' where not recorded (indices, and listings whose venue isn't known yet).
-    INSERT INTO trade_lens.instrument (owner, symbol, symbol_alt, exchange, kind, name)
-    SELECT me, symbol, symbol_alt, exchange, kind, name
-    FROM (VALUES
+    -- Exchange '' where not recorded (indices, and listings whose venue isn't known yet). Kept in a temporary
+    -- table so the watchlists below match on symbol and exchange: the shared catalogue can list a symbol twice.
+    CREATE TEMPORARY TABLE seed_instrument ON COMMIT DROP AS
+    SELECT * FROM (VALUES
         ('DJI',    '^DJI',      '',        'index', 'Dow Jones Industrial Average'),
         ('SPX',    '^GSPC',     '',        'index', 'S&P 500'),
         ('COMP',   '^IXIC',     '',        'index', 'Nasdaq Composite'),
@@ -90,14 +91,20 @@ BEGIN
         ('V',      NULL,        'NYSE',    'stock', 'Visa Inc'),
         ('WMT',    NULL,        'NASDAQ',  'stock', 'Walmart Inc'),
         ('XOM',    NULL,        'NYSE',    'stock', 'Exxon Mobil Corp')
-    ) AS s (symbol, symbol_alt, exchange, kind, name)
-    ON CONFLICT (owner, symbol, exchange) DO NOTHING;
+    ) AS s (symbol, symbol_alt, exchange, kind, name);
+
+    INSERT INTO trade_lens.instrument (symbol, symbol_alt, exchange, kind, name)
+    SELECT symbol, symbol_alt, exchange, kind, name FROM seed_instrument
+    ON CONFLICT DO NOTHING;
+
+    IF me IS NULL THEN
+        RETURN;
+    END IF;
 
     INSERT INTO trade_lens.watchlist (owner, name) VALUES
         (me, 'Indices'), (me, 'Equity sectors'), (me, 'US tech'), (me, 'Financials'), (me, 'Energy')
     ON CONFLICT (owner, name) DO NOTHING;
 
-    -- Symbols are unique in this seed, so joining on symbol alone is enough.
     INSERT INTO trade_lens.watchlist_item (owner, watchlist_id, instrument_id)
     SELECT me, w.id, i.id
     FROM (VALUES
@@ -111,7 +118,8 @@ BEGIN
     ) AS s (watchlist, symbols)
     CROSS JOIN LATERAL unnest(s.symbols) AS sym
     JOIN trade_lens.watchlist w ON w.owner = me AND w.name = s.watchlist
-    JOIN trade_lens.instrument i ON i.owner = me AND i.symbol = sym
+    JOIN seed_instrument si ON si.symbol = sym
+    JOIN trade_lens.instrument i ON i.symbol = si.symbol AND i.exchange = si.exchange
     ON CONFLICT (watchlist_id, instrument_id) DO NOTHING;
 END
 $$;

@@ -26,13 +26,13 @@ _TODO: data sources, formats, caching._
 
 ### Watchlists (Supabase)
 
-`db/schema.sql` creates the `trade_lens` schema. Run these in the Supabase SQL editor, in order: `db/schema.sql`, `db/seed.sql` (sample lists for one account: set its email at the top), `db/supabase-anon.sql`. Then add `trade_lens` under Project Settings > Data API > Exposed schemas. `db/clean.sql` drops the whole schema and its data, so you can rebuild from scratch.
+`db/schema.sql` creates the `trade_lens` schema. Run these in the Supabase SQL editor, in order: `db/schema.sql`, `db/seed.sql` (sample instruments; set an account's email at the top to also seed sample watchlists for it), `db/supabase-anon.sql`. Then add `trade_lens` under Project Settings > Data API > Exposed schemas. `db/clean.sql` drops the whole schema and its data, so you can rebuild from scratch.
 
-- `instrument`: a stock or index the user follows (`symbol`, `symbol_alt`, `exchange`, `kind` of `stock` or `index`, `name`). `symbol` is the market's preferred ticker, from the listing exchange or the index provider (AAPL, SPX, UKX). `symbol_alt` holds the Yahoo Finance form (^GSPC, BP.L) where it differs, and is NULL otherwise. Symbols are upper case; one row per user per symbol and exchange.
-- `watchlist`: a named group, unique per user.
-- `watchlist_item`: an instrument in a watchlist. Deleting an item removes it from the group only. Unfollowing an instrument or deleting a watchlist removes its items.
+- `instrument`: a shared catalogue of instruments, not owned by any user. Columns: `symbol`, `symbol_alt`, `exchange`, `kind` (stock, index, etf, fund, bond, currency, crypto, commodity, future or option), `name`, `isin`, `currency` (ISO 4217), `country` (ISO 3166 alpha-2), `sector`, `industry`, and `details`, a JSON object for anything else a data source provides. `symbol` is the market's preferred ticker, from the listing exchange or the index provider (AAPL, SPX, UKX). `symbol_alt` holds the Yahoo Finance form (^GSPC, BP.L) where it differs, and is NULL otherwise. Symbols are upper case; one row per symbol and exchange.
+- `watchlist`: a user's named group, unique per user.
+- `watchlist_item`: an instrument in a user's watchlist. Following an instrument means putting it in a watchlist; deleting the item removes it from that group only. Deleting a watchlist removes its items.
 
-Every row has an `owner` (defaults to `auth.uid()`). Signed-in users can write only their own rows, enforced by row-level security, and the only updates allowed are renames (`name`). `db/supabase-anon.sql` makes every row publicly readable, to anon and signed-in users alike, so the app must filter by `owner` to show a user only their own lists. Without that file, anon has no access at all.
+Signed-in users can read the whole catalogue and add missing instruments, but can't change or delete them; only the service role can (SQL editor, data imports). Watchlists and their items have an `owner` (defaults to `auth.uid()`): signed-in users can write only their own, enforced by row-level security, and the only update allowed is renaming a watchlist. `db/supabase-anon.sql` makes every row publicly readable, to anon and signed-in users alike, so the app must filter by `owner` to show a user only their own lists. Without that file, anon has no access at all.
 
 ## 4. Analysis and signals
 
