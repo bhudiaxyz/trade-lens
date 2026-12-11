@@ -43,7 +43,10 @@ async function yahooSession(): Promise<{ cookie: string; crumb: string } | null>
     if (!cookie) return null;
     const res = await fetch(CRUMB, { headers: { ...UA, cookie } });
     const crumb = (await res.text()).trim();
-    if (!res.ok || !crumb || crumb.includes("<")) return null;
+    if (!res.ok || !crumb || crumb.includes("<")) {
+        console.warn(`yahoo crumb: HTTP ${res.status}`);
+        return null;
+    }
     session = { cookie, crumb, at: Date.now() };
     return session;
 }
@@ -61,6 +64,7 @@ export const yahoo: MarketProvider = {
         const res = await fetch(url, { headers: UA });
         if (!res.ok) {
             await res.body?.cancel();
+            console.warn(`yahoo chart ${symbol}: HTTP ${res.status}`);
             return null;
         }
         const r = obj(arr(obj(obj(await res.json()).chart).result)[0]);
@@ -107,6 +111,7 @@ export const yahoo: MarketProvider = {
         if (res.status === 401 || res.status === 403) session = null; // stale crumb: get a new one next time
         if (!res.ok) {
             await res.body?.cancel();
+            console.warn(`yahoo stats ${symbol}: HTTP ${res.status}`);
             return null;
         }
         const r = obj(arr(obj(obj(await res.json()).quoteSummary).result)[0]);
