@@ -2,14 +2,17 @@
 // <select> opens a list the browser draws, which no stylesheet reaches), with a box at the top that narrows it as
 // you type. Typing on the button opens it with those letters. The box and list follow the ARIA combobox pattern;
 // the arrow keys move through the matches and Enter picks one. A popover, so the browser closes it on Escape and on
-// a click outside, and draws it above everything; it's placed under the button as it opens and closes if the page
-// scrolls. Used by Compare with on the chart and the default comparison in Settings; styled by .choice-button and
+// a click outside, and draws it above everything. It's placed by the button, and follows it as the page scrolls or the
+// visible area changes (a phone's keyboard coming up), closing only once the button is off screen. On a touchscreen,
+// opening it doesn't focus the search box, so the keyboard stays down until the box is tapped. Used by Compare with on the chart and the default comparison in Settings; styled by .choice-button and
 // .choice-pop (src/styles/components.css).
 
 import { clamp } from "../core/math";
 import { el } from "./dom";
 
-const GAP = 4; // px between the button and the list
+const GAP = 4; // px between the button and the list, and kept from the screen's edges
+
+const LIST_MIN = 120; // px: the shortest the list gets, however little room there is
 
 // `id` names the button; a label with id `${id}-label` must name the choice.
 export function choiceMenu(
@@ -22,9 +25,9 @@ export function choiceMenu(
     let active = 0; // index into visible
     let listening: AbortController | null = null; // the window listeners of an open list
     // A list removed from the page while open closes without a toggle event, so this also drops the listeners.
-    const close = (event: Event) => {
+    const follow = () => {
         if (!pop.matches(":popover-open")) listening?.abort();
-        else if (event.target !== list) pop.hidePopover();
+        else place();
     };
     const shown = el("span", { class: "choice-label" });
     const button = el(
@@ -63,7 +66,29 @@ export function choiceMenu(
         options.forEach((o, n) => o.classList.toggle("active", n === active));
         if (options[active]) query.setAttribute("aria-activedescendant", options[active].id);
         else query.removeAttribute("aria-activedescendant");
-        options[active]?.scrollIntoView({ block: "nearest" });
+        // Scrolls the list only: scrollIntoView would scroll the page too when the list reaches past the screen.
+        const o = options[active];
+        if (!o) return;
+        if (o.offsetTop < list.scrollTop) list.scrollTop = o.offsetTop;
+        else if (o.offsetTop + o.offsetHeight > list.scrollTop + list.clientHeight)
+            list.scrollTop = o.offsetTop + o.offsetHeight - list.clientHeight;
+    }
+    // Under the button, or over it when there's more room above, within the visible area (which a phone's keyboard
+    // shrinks: visualViewport, where there is one); kept inside the window sideways. Closes once the button has gone.
+    function place(): void {
+        const r = button.getBoundingClientRect();
+        const top = visualViewport?.offsetTop ?? 0;
+        const bottom = top + (visualViewport?.height ?? innerHeight);
+        if (r.bottom < top || r.top > bottom) return pop.hidePopover();
+        const below = bottom - r.bottom - 2 * GAP;
+        const above = r.top - top - 2 * GAP;
+        const under = below >= above || below >= pop.offsetHeight;
+        const chrome = pop.offsetHeight - list.offsetHeight; // the search box and padding
+        list.style.maxHeight = `min(18rem, ${Math.max(LIST_MIN, (under ? below : above) - chrome)}px)`;
+        pop.style.minWidth = `${r.width}px`;
+        pop.style.top = under ? `${r.bottom + GAP}px` : "";
+        pop.style.bottom = under ? "" : `${innerHeight - r.top + GAP}px`;
+        pop.style.left = `${clamp(r.left, GAP, innerWidth - pop.offsetWidth - GAP)}px`;
     }
     function filter(): void {
         const q = query.value.trim().toLowerCase();
@@ -102,18 +127,15 @@ export function choiceMenu(
             return;
         }
         filter();
-        const r = button.getBoundingClientRect();
-        pop.style.minWidth = `${r.width}px`;
-        // Under the button, or over it when there's more room above; kept inside the window sideways.
-        const roomBelow = innerHeight - r.bottom;
-        pop.style.top = roomBelow >= r.top || roomBelow >= pop.offsetHeight + GAP ? `${r.bottom + GAP}px` : "";
-        pop.style.bottom = pop.style.top ? "" : `${innerHeight - r.top + GAP}px`;
-        pop.style.left = `${clamp(r.left, GAP, innerWidth - pop.offsetWidth - GAP)}px`;
-        query.focus();
+        place();
+        if (!matchMedia("(pointer: coarse)").matches) query.focus();
         // Only while open, so a menu needs no cleanup when its screen goes.
         listening = new AbortController();
-        addEventListener("scroll", close, { capture: true, passive: true, signal: listening.signal });
-        addEventListener("resize", close, { signal: listening.signal });
+        const { signal } = listening;
+        addEventListener("scroll", follow, { capture: true, passive: true, signal });
+        addEventListener("resize", follow, { signal });
+        visualViewport?.addEventListener("resize", follow, { signal });
+        visualViewport?.addEventListener("scroll", follow, { signal });
     });
     query.addEventListener("input", filter);
     query.addEventListener("keydown", (event) => {
