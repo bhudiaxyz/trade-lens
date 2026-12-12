@@ -14,7 +14,7 @@ Trade Lens is a stock market trading and analysis tool. Keep the stocks, indices
 - **Signals.** Moving-average and MACD crossovers, RSI going overbought or oversold, closes outside the Bollinger Bands and unusual volume are marked on the chart. Watchlist rows are tagged when one happened in the last week, and **Recent signals** gathers every instrument in your watchlists that had one.
 - **Compare with an index.** See whether an instrument is beating the market.
 - **Bookmarks.** The address follows the list and instrument you have open, and Back and Forward work.
-- **Settings that follow you.** Your name, Dark or Light theme, default chart range and indicators are saved to your account.
+- **Settings that follow you.** Your name, colour theme, default chart range and indicators are saved to your account.
 - **Installable.** Works on desktop and phone, and can be installed as an app from the browser.
 
 Your watchlists, name and settings are private: only you can see or change them. The instrument catalogue and the market lists are shared.
@@ -47,7 +47,7 @@ Then set up the database, your account and the market-data function as described
 7. **Tidy up**: choose **×** on a row to take an instrument out of your list. **Rename** and **Delete** are next to the list's name. Market lists can't be changed.
 8. **Settings** (the cog, top right):
     - **Account**: add or change your name.
-    - **Theme**: switch between Dark and Light.
+    - **Theme**: choose Dark, Light, Terminal, Midnight, Paper or High contrast.
     - **Charts**: choose the range, indicators and comparison index charts open with.
 
 ## Contributing

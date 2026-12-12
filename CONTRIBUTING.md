@@ -56,7 +56,7 @@ src/
   main.ts                 entry: imports the styles; swaps sign-in and app on auth changes
   vite-env.d.ts           types for the VITE_SUPABASE_* env values
   styles/                 imported by main.ts in this order (the cascade depends on it)
-    theme.css             colour variables for both themes, base elements (section 8)
+    theme.css             colour variables for every theme, base elements (section 8)
     components.css        shared controls: fields and selects, buttons, toggles, hints, choice menus; wordmark, emblem
     sign-in.css           signed-out screen
     workspace.css         top bar, watchlist rail, list, quote rows, direction colours
@@ -367,11 +367,11 @@ Charts are plain SVG built with `svg()` (`ui/charts/`). They're coloured by `--c
     - **Contents.** The panel shows the price and move, a chart with range buttons and study toggles, range bars (where the price sits between the day's and the 52-week low and high, `rangeBars()` in `ui/instrument-tables.ts`) and the stats the source has. The History toggle adds a table of the range's bars, newest first: close, change and volume.
     - **Refresh.** An open panel refreshes its quote and chart every minute, quietly: the chart isn't dimmed, and a failed refresh leaves the last prices up.
 - **Compare with.** `choiceMenu()` in `ui/choice-menu.ts` is a button styled like **Rename** that opens a popover list, following the ARIA combobox and listbox pattern. Settings uses the same menu for the default comparison, styled there like its select.
-    - **The popover.** The list is a native `popover`, so light dismiss and Escape come from the browser. It opens below the button, or above when there's more room, and closes on scroll or resize.
+    - **The popover.** The list is a native `popover`, so light dismiss and Escape come from the browser. It opens below the button, or above when there's more room, and follows it on scroll and resize, clamped to the visible area (`visualViewport`). With a mouse it closes when the button scrolls out of view. On touch (`pointer: coarse`) it never closes by itself and doesn't focus the search box on opening, because the on-screen keyboard resizes the view and covers the button.
     - **Keyboard.** Typing a letter on the button opens the list and starts the search. Text in the search field filters the indices by symbol or name. ↑ and ↓ move the active option (`aria-activedescendant`), Enter picks it, and Tab closes the list.
     - **Default.** A chart opens compared with the default from Settings > Charts (`chart-compare`); a choice on the chart is for that view only.
 - **Settings.** `ui/settings.ts` is a native `<dialog>`. `showModal()` traps focus, closes on Escape and returns focus to the cog.
-    - **Menu.** It shows who is signed in (name and email) and a row for each page with its current value: **Account** (the name, or "Add your name"), **Theme** (Dark or Light) and **Charts** (the default range, style and indicators, and comparison, e.g. "1Y · Candles, Volume · vs UKX").
+    - **Menu.** It shows who is signed in (name and email) and a row for each page with its current value: **Account** (the name, or "Add your name"), **Theme** (its name) and **Charts** (the default range, style and indicators, and comparison, e.g. "1Y · Candles, Volume · vs UKX").
     - **Navigation.** Choosing a row shows its page and focuses its heading. "← Settings" goes back and focuses the row again. Closing the dialog leaves it on the menu for next time.
     - **Account.** The Account page edits the name in place and saves it to the profile. The profile is read each time Settings opens.
 - **Preferences.** `ui/preferences.ts` saves each preference in localStorage and, while signed in, to `user_preference`.
@@ -386,8 +386,11 @@ Charts are plain SVG built with `svg()` (`ui/charts/`). They're coloured by `--c
     - **Why a query string.** It's a query string, not a path, because GitHub Pages has no fallback to `index.html` for deeper paths.
     - **History.** Choosing a list or an instrument, or closing the panel, adds a history entry, so Back and Forward step through them (and Back closes the panel on a phone). Corrections, such as a renamed or deleted list, replace the entry instead.
     - **Opening a URL.** On start-up, and after signing in from a bookmark, the view opens what the URL names. A list the user can't see falls back to their first list, and an instrument not in the list opens no panel.
-- **Theme.** All colours are CSS variables on `:root` in `src/styles/theme.css`, redefined under `:root[data-theme="light"]`. Dark is the default.
-    - Surfaces are navy-slate, with one amber accent (`--signal`) for actions.
+- **Theme.** All colours are CSS variables in `src/styles/theme.css`: Dark on `:root, [data-theme="dark"]`, and each other theme under its own `[data-theme="…"]` block. Dark is the default.
+    - **Themes.** Dark, Light, Terminal (black and orange), Midnight (deep blue, teal and coral), Paper (warm light) and High contrast (black and yellow). `THEMES` in `ui/preferences.ts` lists them, and `THEME_LABELS` in `ui/settings.ts` names them.
+    - **Every theme defines every variable.** Selectors aren't scoped to `:root`, so a Settings swatch (`span.swatch[data-theme=…]`) draws a theme's panel, accent, up and down colours in place.
+    - **Adding a theme.** Add its block to `theme.css`, its name to `THEMES` and `THEME_LABELS`, and its page colour to the `inks` map in `index.html`'s before-paint script.
+    - Dark's surfaces are navy-slate, with one amber accent (`--signal`) for actions; each theme picks its own accent.
     - Green and red are kept for direction: price moves (`--up`, `--down`) and signal markers (`--mark-up`, `--mark-down`).
     - Focus rings use `--focus`, which darkens in the light theme so it stays visible on white.
     - Type is IBM Plex Sans (Google Fonts) with tabular numerals, at the sizes of the type scale (section 2, Conventions): titles at weight 600, controls at 500, text at 400.
@@ -430,7 +433,7 @@ There's no automated test suite yet. Two parts have been tested against stand-in
     - `npm run build` for UI or build changes;
     - `npm run functions:check` for the function.
     - `npm run format` on the files you touched.
-- **Visual changes:** check a desktop and a phone viewport, in both themes.
+- **Visual changes:** check a desktop and a phone viewport, in a dark and a light theme.
 - **Common changes:**
     - **A new chart style or scale** (like Candles and Log scale): add it to `Study` and `STUDY_LABELS` in `ui/chart-options.ts`, which gives it a toggle and a Settings default, then handle it in `ui/charts/price.ts`.
     - **A new indicator:** add the maths to `analysis/indicators.ts` (and a signal to `signals.ts` if it has one), its label and toggle to `ui/chart-options.ts`, then draw it in `ui/charts/price.ts` or a pane in `panes.ts`.
