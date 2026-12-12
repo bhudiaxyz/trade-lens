@@ -1,15 +1,27 @@
 // The Settings button (a cog) and its dialog: who is signed in, then a menu of Account (their name), Theme and Charts
-// (the default range and indicators), each opening its own page in the same dialog and showing its current value.
+// (the default range, indicators and comparison index), each opening its own page in the same dialog and showing its current value.
 // Choices save as they're made (preferences.ts; the name in data/user-profile.ts).
 
 import type { User } from "@supabase/supabase-js";
 import type { Range } from "../data/market";
 import { getUserProfile, PROFILE_NAME_MAX, saveUserProfile, type UserProfile } from "../data/user-profile";
 import type { Client } from "../data/supabase";
+import { type InstrumentSummary, listIndices } from "../data/watchlists";
 import { INDICATORS, RANGE_LABELS } from "./chart-options";
+import { choiceMenu } from "./choice-menu";
 import { closeOnBackdrop } from "./dialog";
 import { el, errorText, svg } from "./dom";
-import { applyTheme, savedRange, savedStudies, savedTheme, saveRange, saveStudies, type Theme } from "./preferences";
+import {
+    applyTheme,
+    saveCompare,
+    savedCompare,
+    savedRange,
+    savedStudies,
+    savedTheme,
+    saveRange,
+    saveStudies,
+    type Theme,
+} from "./preferences";
 
 const THEME_LABELS: Record<Theme, string> = { dark: "Dark", light: "Light" };
 
@@ -198,6 +210,18 @@ export function settingsButton(db: Client, user: User): HTMLElement {
         });
         return c.tile;
     });
+    // The same searchable menu as Compare with on the chart.
+    const compare = choiceMenu("setting-compare", (value) => {
+        saveCompare(value ? Number(value) : null);
+        summarise();
+    });
+    let indices: InstrumentSummary[] = []; // read the first time Settings opens
+    function fillCompare(): void {
+        compare.setChoices(
+            [["", "None"], ...indices.map((i): [string, string] => [String(i.id), `${i.name} (${i.symbol})`])],
+            String(savedCompare() ?? "")
+        );
+    }
     const chartsPage = page(
         "settings-charts",
         "Charts",
@@ -216,6 +240,14 @@ export function settingsButton(db: Client, user: User): HTMLElement {
             el("legend", {}, "Default indicators"),
             el("div", { class: "choices studies" }, ...indicators),
             el("p", { class: "hint" }, "The indicators a price chart opens with.")
+        ),
+        el(
+            "div",
+            { class: "field" },
+            el("label", { for: "setting-compare", id: "setting-compare-label" }, "Default comparison"),
+            compare.button,
+            compare.pop,
+            el("p", { class: "hint" }, "The index a price chart opens compared with.")
         )
     );
 
@@ -233,7 +265,8 @@ export function settingsButton(db: Client, user: User): HTMLElement {
         theme.value.textContent = THEME_LABELS[savedTheme()];
         const rangeLabel = RANGE_LABELS.find(([r]) => r === savedRange())?.[1] ?? "";
         const on = INDICATORS.filter(([s]) => studies.has(s)).map(([, label]) => label);
-        charts.value.textContent = `${rangeLabel} · ${on.length ? on.join(", ") : "No indicators"}`;
+        const against = indices.find((i) => i.id === savedCompare());
+        charts.value.textContent = `${rangeLabel} · ${on.length ? on.join(", ") : "No indicators"}${against ? ` · vs ${against.symbol}` : ""}`;
     }
 
     // The profile is read each time Settings opens, so it's never stale.
@@ -244,6 +277,8 @@ export function settingsButton(db: Client, user: User): HTMLElement {
         } catch (error) {
             loadStatus.textContent = `Your name couldn't be loaded: ${errorText(error)}`;
         }
+        if (!indices.length) indices = await listIndices(db).catch(() => []);
+        fillCompare();
         first.value = profile?.firstName ?? "";
         last.value = profile?.lastName ?? "";
         saveStatus.textContent = "";

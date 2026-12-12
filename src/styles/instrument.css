@@ -271,91 +271,6 @@
     color: var(--muted);
 }
 
-/* The picker is a quiet button (button.quiet, as Rename and Delete), with its list in the same type. */
-.choice-button {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-width: 0;
-    max-width: 100%;
-}
-
-.choice-button .choice {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.choice-button .chevron {
-    font-size: 0.75em;
-}
-
-.choice-button[aria-expanded="true"] {
-    color: var(--text);
-    background: var(--raise);
-    border-color: var(--rule);
-}
-
-/* A popover sits in the top layer, centred by default; choiceMenu() places it under its button. The search box
-   takes the app's input styling. */
-.choice-pop {
-    position: fixed;
-    inset: auto;
-    margin: 0;
-    padding: 0.3rem;
-    max-width: calc(100vw - 8px);
-    display: grid;
-    gap: 0.3rem;
-    font-weight: 500;
-    color: var(--text);
-    background: var(--deck);
-    border: 1px solid var(--rule);
-    border-radius: 10px;
-    box-shadow: 0 12px 32px var(--shadow);
-}
-
-.choice-pop:not(:popover-open) {
-    display: none; /* display: grid above would otherwise show it closed */
-}
-
-.choice-pop ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    max-height: min(18rem, 50vh);
-    overflow: auto;
-}
-
-.choice-pop li {
-    padding: 0.55rem 1rem;
-    border: 1px solid transparent;
-    border-radius: var(--radius);
-    color: var(--muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    cursor: pointer;
-}
-
-.choice-pop li.none {
-    cursor: default;
-}
-
-.choice-pop li[role="option"]:hover,
-.choice-pop li.active {
-    color: var(--text);
-    background: var(--raise);
-}
-
-.choice-pop li.active {
-    border-color: var(--focus); /* where the arrow keys are; focus stays in the search box */
-}
-
-.choice-pop li[aria-selected="true"] {
-    color: var(--text);
-    box-shadow: inset 3px 0 0 var(--signal);
-}
-
 .history-scroll {
     max-height: 18rem;
     overflow: auto;
@@ -419,6 +334,52 @@
 
 .stats dl {
     margin: 0;
+}
+
+/* Day's and 52-week range: low, a track with a marker at the price, high. */
+.range-bars {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    gap: 0.5rem 1.5rem;
+    padding: 0.25rem 0.25rem 0.75rem;
+}
+
+.range-bars:empty {
+    display: none;
+}
+
+.range-bar {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 0.35rem 0.75rem;
+    font-size: 0.9rem;
+}
+
+.range-bar .label {
+    grid-column: 1 / -1;
+    color: var(--muted);
+}
+
+.range-bar .track {
+    position: relative;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--rule);
+}
+
+.range-bar .track::after {
+    content: "";
+    position: absolute;
+    left: var(--at);
+    top: 50%;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--text);
+    box-shadow: 0 0 0 2px var(--deck);
+    transform: translate(-50%, -50%);
 }
 
 .stats dl > div {

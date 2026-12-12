@@ -1,7 +1,7 @@
 // A watchlist's instruments as quote rows: symbol and name, today's sparkline, price and move, and a remove button
-// (none for a curated list, which is read only).
+// (none for a curated list, which is read only), under a bar that sorts them by the day's move.
 // The rows render at once; fill() puts the prices in when they arrive, and again on each refresh. The first fill
-// also tags rows with signals from the last few daily bars.
+// also tags rows with signals from the last few daily bars; later fills flash a price that moved.
 
 import type { Client } from "../data/supabase";
 import { getQuotes, type Range } from "../data/market";
@@ -10,11 +10,21 @@ import { SIGNAL_CODES, signalLabel, signals } from "../analysis/signals";
 import type { InstrumentSummary, Watchlist } from "../data/watchlists";
 import { points } from "./charts/shared";
 import { moveBadge, sparkline } from "./charts/sparkline";
-import { el, errorText } from "./dom";
+import { el, errorText, toggles } from "./dom";
 import { chartDate, direction, percent, price } from "./format";
 
 const SIGNAL_RANGE: Range = "6mo"; // daily bars, enough for SMA 50 and MACD to warm up
 const RECENT_BARS = 5; // a week of sessions
+
+type Order = "list" | "gainers" | "losers";
+
+const ORDERS: readonly [Order, string][] = [
+    ["list", "List order"],
+    ["gainers", "Top gainers"],
+    ["losers", "Top losers"],
+];
+
+let order: Order = "list"; // for the session, across lists
 
 export interface QuoteRows {
     element: HTMLElement;
@@ -29,6 +39,8 @@ type Slot = {
     move: HTMLElement;
     tag: HTMLElement;
     item: InstrumentSummary;
+    price: number | null; // the last fill's
+    change: number | null; // the day's move, as a fraction
 };
 
 export function quoteRows(
@@ -70,7 +82,7 @@ export function quoteRows(
             el("span", { class: "px" }, last, move)
         );
         pick.addEventListener("click", () => on.open(item));
-        return { pick, spark, last, move, tag, item };
+        return { pick, spark, last, move, tag, item, price: null, change: null };
     });
 
     const rows = slots.map((slot) => {
@@ -89,6 +101,29 @@ export function quoteRows(
         drop.addEventListener("click", () => remove(slot.item));
         return el("li", { class: "quote-row" }, slot.pick, drop);
     });
+
+    const ul = el("ul", { class: "quote-rows", "aria-label": `Instruments in ${list.name}` }, ...rows);
+
+    // Moving a focused row out and back in drops its focus, so it's put back.
+    function arrange(): void {
+        const focused = document.activeElement;
+        const rank = (i: number) => slots[i].change ?? (order === "gainers" ? -Infinity : Infinity);
+        const at = rows.map((_, i) => i);
+        if (order === "gainers") at.sort((a, b) => rank(b) - rank(a));
+        if (order === "losers") at.sort((a, b) => rank(a) - rank(b));
+        ul.append(...at.map((i) => rows[i]));
+        if (focused instanceof HTMLElement && ul.contains(focused)) focused.focus();
+    }
+    const sorter = toggles(
+        "Sort by",
+        ORDERS,
+        (o) => o === order,
+        (o) => {
+            order = o;
+            arrange();
+        }
+    );
+    sorter.group.classList.add("sort-bar");
 
     // Once per list: daily signals change once a day, so the minute refresh doesn't repeat this. Optional, so a
     // failure leaves the rows untagged. A function deployed before ranges were accepted answers with intraday bars,
@@ -142,16 +177,23 @@ export function quoteRows(
                 }
                 const { quote, series } = priced;
                 const dir = direction(quote.previousClose, quote.price);
+                // A tick since the last fill flashes the price, green or red (not under reduced motion; see CSS).
+                if (slot.price != null && quote.price != null && quote.price !== slot.price) {
+                    slot.last.classList.remove("tick-up", "tick-down");
+                    void slot.last.offsetWidth; // restarts the animation
+                    slot.last.classList.add(quote.price > slot.price ? "tick-up" : "tick-down");
+                }
+                slot.price = quote.price;
+                slot.change =
+                    quote.price != null && quote.previousClose
+                        ? (quote.price - quote.previousClose) / quote.previousClose
+                        : null;
                 slot.spark.replaceChildren(sparkline(series, quote.previousClose, dir));
                 slot.last.textContent = price(quote.price, quote.currency, slot.item.kind);
                 slot.move.className = `move ${dir}`;
-                slot.move.replaceChildren(
-                    quote.price != null && quote.previousClose
-                        ? percent((quote.price - quote.previousClose) / quote.previousClose)
-                        : "—",
-                    moveBadge(dir)
-                );
+                slot.move.replaceChildren(slot.change == null ? "—" : percent(slot.change), moveBadge(dir));
             });
+            if (order !== "list") arrange();
             if (!tagged) void tag();
         } catch (error) {
             on.error(`Prices aren't available: ${errorText(error)}`);
@@ -160,7 +202,7 @@ export function quoteRows(
     }
 
     return {
-        element: el("ul", { class: "quote-rows", "aria-label": `Instruments in ${list.name}` }, ...rows),
+        element: el("div", {}, sorter.group, ul),
         fill,
         select: (id) => slots.forEach((s) => s.pick.toggleAttribute("aria-current", s.item.id === id)),
     };

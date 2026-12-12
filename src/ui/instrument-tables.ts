@@ -1,11 +1,41 @@
-// The instrument panel's tables, each built from market data alone: the key stats grid and the price history.
+// The instrument panel's tables, each built from market data alone: where the price sits in its day's and 52-week
+// ranges, the key stats grid and the price history.
 
 import { isIntraday } from "../analysis/indicators";
+import { clamp } from "../core/math";
 import type { DetailResponse } from "../data/market";
 import { el } from "./dom";
 import { change, compact, date, direction, marketTime, percent } from "./format";
 
 type Money = (v: number | null | undefined) => string;
+
+// The low, a bar with a marker at the price, and the high; a range the source lacks is left out.
+export function rangeBars(d: DetailResponse, money: Money): HTMLElement {
+    const q = d.quote;
+    const ranges: [string, number | null, number | null][] = [
+        ["Day's range", q.dayLow, q.dayHigh],
+        ["52-week range", q.fiftyTwoWeekLow, q.fiftyTwoWeekHigh],
+    ];
+    const bars = ranges.flatMap(([label, lo, hi]) => {
+        if (lo == null || hi == null || q.price == null || hi <= lo) return [];
+        const at = clamp((q.price - lo) / (hi - lo), 0, 1);
+        return [
+            el(
+                "div",
+                {
+                    class: "range-bar",
+                    role: "img",
+                    "aria-label": `${label}: ${money(q.price)}, ${Math.round(at * 100)}% of the way from ${money(lo)} to ${money(hi)}`,
+                },
+                el("span", { class: "label", "aria-hidden": "true" }, label),
+                el("span", { class: "lo", "aria-hidden": "true" }, money(lo)),
+                el("span", { class: "track", style: `--at: ${at * 100}%` }),
+                el("span", { class: "hi", "aria-hidden": "true" }, money(hi))
+            ),
+        ];
+    });
+    return el("div", { class: "range-bars" }, ...bars);
+}
 
 // Three columns of label and value, as finance sites lay them out; rows the source doesn't have are left out.
 export function statsGrid(d: DetailResponse, money: Money): HTMLElement[] {

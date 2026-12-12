@@ -3,24 +3,30 @@
 // you type. Typing on the button opens it with those letters. The box and list follow the ARIA combobox pattern;
 // the arrow keys move through the matches and Enter picks one. A popover, so the browser closes it on Escape and on
 // a click outside, and draws it above everything; it's placed under the button as it opens and closes if the page
-// scrolls. Styled by .choice-button and .choice-pop (src/styles/instrument.css).
+// scrolls. Used by Compare with on the chart and the default comparison in Settings; styled by .choice-button and
+// .choice-pop (src/styles/components.css).
 
 import { clamp } from "../core/math";
 import { el } from "./dom";
 
 const GAP = 4; // px between the button and the list
 
-// `id` names the button; a label with id `${id}-label` must name the choice. `signal` ends its window listeners.
+// `id` names the button; a label with id `${id}-label` must name the choice.
 export function choiceMenu(
     id: string,
-    signal: AbortSignal,
     onPick: (value: string) => void
 ): { button: HTMLButtonElement; pop: HTMLElement; setChoices: (choices: [string, string][], value: string) => void } {
     let choices: [string, string][] = [];
     let value = "";
     let visible: number[] = []; // indexes into choices that match the search
     let active = 0; // index into visible
-    const shown = el("span", { class: "choice" });
+    let listening: AbortController | null = null; // the window listeners of an open list
+    // A list removed from the page while open closes without a toggle event, so this also drops the listeners.
+    const close = (event: Event) => {
+        if (!pop.matches(":popover-open")) listening?.abort();
+        else if (event.target !== list) pop.hidePopover();
+    };
+    const shown = el("span", { class: "choice-label" });
     const button = el(
         "button",
         {
@@ -89,6 +95,7 @@ export function choiceMenu(
     pop.addEventListener("toggle", (event) => {
         const open = (event as ToggleEvent).newState === "open";
         button.setAttribute("aria-expanded", String(open));
+        listening?.abort();
         if (!open) {
             query.value = ""; // each opening starts with the whole list
             if (document.activeElement === document.body) button.focus(); // closed by a click on nothing focusable
@@ -103,6 +110,10 @@ export function choiceMenu(
         pop.style.bottom = pop.style.top ? "" : `${innerHeight - r.top + GAP}px`;
         pop.style.left = `${clamp(r.left, GAP, innerWidth - pop.offsetWidth - GAP)}px`;
         query.focus();
+        // Only while open, so a menu needs no cleanup when its screen goes.
+        listening = new AbortController();
+        addEventListener("scroll", close, { capture: true, passive: true, signal: listening.signal });
+        addEventListener("resize", close, { signal: listening.signal });
     });
     query.addEventListener("input", filter);
     query.addEventListener("keydown", (event) => {
@@ -126,11 +137,6 @@ export function choiceMenu(
         }
         query.focus();
     });
-    const close = (event: Event) => {
-        if (event.target !== list && pop.matches(":popover-open")) pop.hidePopover();
-    };
-    addEventListener("scroll", close, { capture: true, passive: true, signal });
-    addEventListener("resize", close, { signal });
 
     return {
         button,

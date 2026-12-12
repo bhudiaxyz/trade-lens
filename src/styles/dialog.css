@@ -10,6 +10,10 @@
     box-shadow: 0 24px 60px var(--shadow);
 }
 
+.dialog.settings {
+    width: min(92vw, 27rem);
+}
+
 .dialog::backdrop {
     background: rgb(5 9 15 / 0.55);
 }
@@ -190,6 +194,18 @@ select {
     background: var(--raise);
     border: 1px solid var(--rule);
     border-radius: var(--radius);
+    padding: 0.55rem 0.75rem;
+}
+
+/* In Settings, a choiceMenu() button sits among form fields, so it takes the select's look. */
+.dialog .field .choice-button {
+    justify-content: space-between;
+    justify-self: start;
+    min-width: 14rem;
+    font-weight: 400;
+    color: var(--text);
+    background: var(--raise);
+    border-color: var(--rule);
     padding: 0.55rem 0.75rem;
 }
 

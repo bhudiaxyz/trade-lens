@@ -120,7 +120,7 @@ export function saveStudies(studies: ReadonlySet<Study>): void {
     dispatchEvent(new Event(STUDIES_CHANGED));
 }
 
-// The index the last chart was compared with, or null.
+// The index a chart opens compared with (Settings > Charts), or null.
 export function savedCompare(): number | null {
     const id = Number(load(COMPARE));
     return Number.isInteger(id) && id > 0 ? id : null;

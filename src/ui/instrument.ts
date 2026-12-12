@@ -10,31 +10,11 @@ import { studyPane } from "./charts/panes";
 import { priceChart } from "./charts/price";
 import { linkHover } from "./charts/shared";
 import { moveBadge } from "./charts/sparkline";
-import { el, errorText } from "./dom";
+import { el, errorText, toggles } from "./dom";
 import { choiceMenu } from "./choice-menu";
 import { change, currencyLabel, direction, marketTime, percent, price, venue } from "./format";
-import { historyTable, statsGrid } from "./instrument-tables";
-import { saveCompare, savedCompare, savedRange, savedStudies, STUDIES_CHANGED } from "./preferences";
-
-// A row of toggle buttons; `isOn` decides each one's aria-pressed, `sync` re-reads them all.
-function toggles<T>(
-    label: string,
-    items: readonly [T, string][],
-    isOn: (value: T) => boolean,
-    onClick: (value: T) => void
-): { group: HTMLElement; sync: () => void } {
-    const buttons = items.map(([value, text]) => {
-        const b = el("button", { type: "button", class: "quiet" }, text);
-        b.addEventListener("click", () => {
-            onClick(value);
-            sync();
-        });
-        return b;
-    });
-    const sync = () => buttons.forEach((b, i) => b.setAttribute("aria-pressed", String(isOn(items[i][0]))));
-    sync();
-    return { group: el("div", { class: "ranges", role: "group", "aria-label": label }, ...buttons), sync };
-}
+import { historyTable, rangeBars, statsGrid } from "./instrument-tables";
+import { savedCompare, savedRange, savedStudies, STUDIES_CHANGED } from "./preferences";
 
 // Renders the panel into `panel`; returns a function that releases what it holds (call it when the panel closes or
 // shows another instrument).
@@ -93,12 +73,12 @@ export function renderInstrument(
     );
     studyToggles.group.classList.add("studies");
 
-    // Compare with an index: the catalogue's, less this one; the choice carries over to the next chart.
+    // Compare with an index: the catalogue's, less this one. Opens on the Settings default; a choice here is for this
+    // view only, like the range and study toggles.
     const NONE: [string, string] = ["", "None"];
     let indices: InstrumentSummary[] = [];
-    const picker = choiceMenu("compare-with", lifetime.signal, (value) => {
+    const picker = choiceMenu("compare-with", (value) => {
         compare = indices.find((i) => String(i.id) === value) ?? null;
-        saveCompare(compare?.id ?? null);
         void loadCompare();
     });
     picker.setChoices([NONE], "");
@@ -160,7 +140,7 @@ export function renderInstrument(
             status.textContent = "";
             renderQuote(detail);
             redraw();
-            statsBox.replaceChildren(...statsGrid(detail, money(detail)));
+            statsBox.replaceChildren(rangeBars(detail, money(detail)), ...statsGrid(detail, money(detail)));
         } catch (error) {
             if (mine !== request || quiet) return;
             quoteBox.replaceChildren();

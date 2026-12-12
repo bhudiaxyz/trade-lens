@@ -139,3 +139,89 @@ button.small {
     fill: var(--down);
     stroke: var(--down);
 }
+
+/* choiceMenu() (ui/choice-menu.ts): a quiet button (button.quiet, as Rename and Delete) and a popover list in the
+   same type. */
+.choice-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.choice-button .choice-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.choice-button .chevron {
+    font-size: 0.75em;
+}
+
+.choice-button[aria-expanded="true"] {
+    color: var(--text);
+    background: var(--raise);
+    border-color: var(--rule);
+}
+
+/* A popover sits in the top layer, centred by default; choiceMenu() places it under its button. The search box
+   takes the app's input styling. */
+.choice-pop {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 0.3rem;
+    max-width: calc(100vw - 8px);
+    display: grid;
+    gap: 0.3rem;
+    font-weight: 500;
+    color: var(--text);
+    background: var(--deck);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    box-shadow: 0 12px 32px var(--shadow);
+}
+
+.choice-pop:not(:popover-open) {
+    display: none; /* display: grid above would otherwise show it closed */
+}
+
+.choice-pop ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    max-height: min(18rem, 50vh);
+    overflow: auto;
+}
+
+.choice-pop li {
+    padding: 0.55rem 1rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+
+.choice-pop li.none {
+    cursor: default;
+}
+
+.choice-pop li[role="option"]:hover,
+.choice-pop li.active {
+    color: var(--text);
+    background: var(--raise);
+}
+
+.choice-pop li.active {
+    border-color: var(--focus); /* where the arrow keys are; focus stays in the search box */
+}
+
+.choice-pop li[aria-selected="true"] {
+    color: var(--text);
+    box-shadow: inset 3px 0 0 var(--signal);
+}

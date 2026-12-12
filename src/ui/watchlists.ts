@@ -76,6 +76,19 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
         writeUrl(false);
     }
     addEventListener("popstate", readUrl, { signal: alive.signal });
+    // "/" jumps to the search, as on most sites with one, unless the user is already typing somewhere.
+    addEventListener(
+        "keydown",
+        (event) => {
+            const typing =
+                event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable]");
+            const search = document.getElementById("instrument-search");
+            if (event.key !== "/" || typing || event.ctrlKey || event.metaKey || event.altKey || !search) return;
+            event.preventDefault();
+            search.focus();
+        },
+        { signal: alive.signal }
+    );
 
     // The curated lists are extras: if they can't be read, the user's own still show.
     async function load(): Promise<void> {
@@ -234,7 +247,8 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
             id: "instrument-search",
             name: "q",
             required: "",
-            placeholder: "Symbol or name",
+            placeholder: "Symbol or name (press /)",
+            "aria-keyshortcuts": "/",
         });
         const found = el("ul", { class: "results" });
         const search = el(

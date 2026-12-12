@@ -57,10 +57,10 @@ src/
   vite-env.d.ts           types for the VITE_SUPABASE_* env values
   styles/                 imported by main.ts in this order (the cascade depends on it)
     theme.css             colour variables for both themes, base elements (section 8)
-    components.css        controls, buttons, wordmark and emblem
+    components.css        controls, buttons, choice menus, wordmark and emblem
     sign-in.css           signed-out screen
     workspace.css         top bar, watchlist rail, list, quote rows, direction colours
-    instrument.css        instrument panel, chart card, studies, Compare with picker, history, stats
+    instrument.css        instrument panel, chart card, studies, range bars, history, stats
     layout.css            breakpoints for the signed-in view (1180 px, 760 px)
     dialog.css            Settings and the ask() dialogs
   core/
@@ -76,7 +76,7 @@ src/
     indicators.ts         moving averages, Bollinger Bands, RSI, MACD, volatility; intraday test, benchmark rebase
     signals.ts            crosses of those indicators, and volume spikes
   ui/                     builds the DOM
-    dom.ts                el() and svg() element builders, error messages
+    dom.ts                el() and svg() element builders, toggles() button rows, error messages
     format.ts             price, currency, percent, number and date formatting
     dialog.ts             ask(): Trade Lens dialogs in place of confirm() and prompt()
     preferences.ts        saved theme, chart range, indicators and benchmark (localStorage and the account)
@@ -88,7 +88,7 @@ src/
     quote-rows.ts         a watchlist's quote rows, and filling in their prices
     instrument.ts         instrument panel: quote, chart, range and study toggles, Compare with
     instrument-tables.ts  the panel's stats grid and history table
-    choice-menu.ts        a searchable popover list behind a button (Compare with)
+    choice-menu.ts        a searchable popover list behind a button (Compare with, Settings' default comparison)
     chart-options.ts      chart ranges and studies, and their labels
     charts/
       shared.ts           geometry (W, LEFT, RIGHT, TOP) and helpers shared by the charts
@@ -141,7 +141,8 @@ public/                   icon.svg, rendered PNG icons, manifest.webmanifest
 - **Screens are functions, not classes.** Each builds DOM and keeps its state in closures.
 - **Anything that holds a listener, observer or timer gives a way to release it.**
     - `renderInstrument` returns a cleanup function.
-    - Its listeners (Settings changes, the Compare with picker's scroll and resize) are tied to an `AbortController`.
+    - Its listener for Settings changes is tied to an `AbortController`.
+    - A choice menu adds its window scroll and resize listeners only while its list is open, so it needs no cleanup.
     - The watchlist refresh timer stops itself once its view leaves the page.
 - **Text goes in with `textContent`**, never as HTML (`el()` in `ui/dom.ts`).
 - **Pop-ups use `ask()` or a styled `<dialog>`**, never `alert`, `confirm` or `prompt`.
@@ -278,7 +279,7 @@ It looks instruments up by `symbol_alt`, falling back to `symbol`. Symbols must 
 
 ### Search and adding to the catalogue
 
-The search box above one of the user's own lists searches as you type, 250 ms after the last key; Enter or **Search** runs it at once. A counter makes sure only the latest search's results are shown.
+The search box above one of the user's own lists searches as you type, `SEARCH_DELAY_MS` (250 ms) after the last key; Enter or **Search** runs it at once, and **/** anywhere outside a text field focuses it. A counter makes sure only the latest search's results are shown.
 
 1. **The catalogue first.** `searchInstruments` matches a symbol or `symbol_alt` prefix, or a name substring, up to 20 rows. The query goes into a PostgREST filter string, where `,` `(` `)` and the wildcards are syntax, so everything but symbol and name characters is stripped.
 2. **Then the provider.** If the catalogue has nothing, `searchMarket` asks the market function's `{ search }`. Yahoo's quote types map to kinds: EQUITY to stock, ETF to etf, INDEX to index, MUTUALFUND to fund, CURRENCY to currency, CRYPTOCURRENCY to crypto, FUTURE to future, OPTION to option. Other types are skipped.
@@ -345,16 +346,18 @@ Charts are plain SVG built with `svg()` (`ui/charts/`). They're coloured by `--c
     - **Signed in:** a top bar (wordmark, then the Settings cog and Sign out on the right) and a rail down the side with two groups. **Watchlists** holds the user's own lists, with **Create** at the bottom; **Market lists** holds the curated ones, in their `sort_order`. Under 760 px the rail becomes a tab strip.
     - **Lists.** A user's list shows the search box and **Rename** and **Delete** above its quote rows. A market list is read only: no search, no actions and no **×** on its rows.
 - **Quote rows.** `ui/quote-rows.ts`. Each row shows the symbol and name, today's sparkline, the price and the day's move. Prices refresh every minute while the tab is visible.
+    - **Ticks.** After a refresh, a price that moved flashes green or red (`tick-up`, `tick-down`), except under `prefers-reduced-motion`.
+    - **Sort.** A bar above the rows sorts them by list order, top gainers or top losers (the day's move; rows without one go last). The choice holds for the session, across lists, and is re-applied after each refresh; the focused row keeps its focus.
     - **Signal tags.** A row with a signal in its last five daily bars gets a tag after the symbol: the latest signal's code and an arrow (`BB▼`, `MA▲`). The tooltip lists every one of them with its date, and screen readers get the latest in words. The tags are worked out once per list, as daily signals change once a day.
 - **Instrument panel.** `ui/instrument.ts`. Choosing a row opens the panel beside the rows, or in their place at 1180 px and under.
-    - **Contents.** The panel shows the price and move, a chart with range buttons and study toggles, and the stats the source has. The History toggle adds a table of the range's bars, newest first: close, change and volume.
+    - **Contents.** The panel shows the price and move, a chart with range buttons and study toggles, range bars (where the price sits between the day's and the 52-week low and high, `rangeBars()` in `ui/instrument-tables.ts`) and the stats the source has. The History toggle adds a table of the range's bars, newest first: close, change and volume.
     - **Refresh.** An open panel refreshes its quote and chart every minute, quietly: the chart isn't dimmed, and a failed refresh leaves the last prices up.
-- **Compare with.** `choiceMenu()` in `ui/choice-menu.ts` is a button styled like **Rename** that opens a popover list, following the ARIA combobox and listbox pattern.
+- **Compare with.** `choiceMenu()` in `ui/choice-menu.ts` is a button styled like **Rename** that opens a popover list, following the ARIA combobox and listbox pattern. Settings uses the same menu for the default comparison, styled there like its select.
     - **The popover.** The list is a native `popover`, so light dismiss and Escape come from the browser. It opens below the button, or above when there's more room, and closes on scroll or resize.
     - **Keyboard.** Typing a letter on the button opens the list and starts the search. Text in the search field filters the indices by symbol or name. ↑ and ↓ move the active option (`aria-activedescendant`), Enter picks it, and Tab closes the list.
-    - **Saved choice.** The choice is saved as `chart-compare` and opens with the next chart.
+    - **Default.** A chart opens compared with the default from Settings > Charts (`chart-compare`); a choice on the chart is for that view only.
 - **Settings.** `ui/settings.ts` is a native `<dialog>`. `showModal()` traps focus, closes on Escape and returns focus to the cog.
-    - **Menu.** It shows who is signed in (name and email) and a row for each page with its current value: **Account** (the name, or "Add your name"), **Theme** (Dark or Light) and **Charts** (the default range and indicators, e.g. "1Y · Volume").
+    - **Menu.** It shows who is signed in (name and email) and a row for each page with its current value: **Account** (the name, or "Add your name"), **Theme** (Dark or Light) and **Charts** (the default range, indicators and comparison, e.g. "1Y · Volume · vs UKX").
     - **Navigation.** Choosing a row shows its page and focuses its heading. "← Settings" goes back and focuses the row again. Closing the dialog leaves it on the menu for next time.
     - **Account.** The Account page edits the name in place and saves it to the profile. The profile is read each time Settings opens.
 - **Preferences.** `ui/preferences.ts` saves each preference in localStorage and, while signed in, to `user_preference`.

@@ -1,4 +1,5 @@
-// DOM helpers used across the UI: el() and svg() element builders, and errorText() for user-facing messages.
+// DOM helpers used across the UI: el() and svg() element builders, a row of toggle buttons, and errorText() for
+// user-facing messages.
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 type Attrs = Record<string, string>;
@@ -25,6 +26,26 @@ export function svg<K extends keyof SVGElementTagNameMap>(
     for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, String(value));
     node.append(...children);
     return node;
+}
+
+// A row of toggle buttons; `isOn` decides each one's aria-pressed, `sync` re-reads them all.
+export function toggles<T>(
+    label: string,
+    items: readonly [T, string][],
+    isOn: (value: T) => boolean,
+    onClick: (value: T) => void
+): { group: HTMLElement; sync: () => void } {
+    const buttons = items.map(([value, text]) => {
+        const b = el("button", { type: "button", class: "quiet" }, text);
+        b.addEventListener("click", () => {
+            onClick(value);
+            sync();
+        });
+        return b;
+    });
+    const sync = () => buttons.forEach((b, i) => b.setAttribute("aria-pressed", String(isOn(items[i][0]))));
+    sync();
+    return { group: el("div", { class: "ranges", role: "group", "aria-label": label }, ...buttons), sync };
 }
 
 export function errorText(error: unknown): string {

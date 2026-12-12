@@ -211,6 +211,51 @@
     padding: 0;
 }
 
+.ranges.sort-bar {
+    padding: 0.5rem 0.75rem;
+    border-top: 0;
+    border-bottom: 1px solid var(--rule);
+}
+
+.ranges.sort-bar button {
+    font-size: 0.87rem;
+    padding: 0.3rem 0.65rem;
+}
+
+/* A price that moved since the last refresh flashes its direction's colour, then fades. */
+.quote-row .px .last {
+    border-radius: 4px;
+    padding: 0 0.25rem;
+    margin-right: -0.25rem;
+}
+
+.quote-row .px .last.tick-up {
+    animation: tick-up 1.6s ease-out;
+}
+
+.quote-row .px .last.tick-down {
+    animation: tick-down 1.6s ease-out;
+}
+
+@keyframes tick-up {
+    from {
+        background: color-mix(in srgb, var(--up) 35%, transparent);
+    }
+}
+
+@keyframes tick-down {
+    from {
+        background: color-mix(in srgb, var(--down) 35%, transparent);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .quote-row .px .last.tick-up,
+    .quote-row .px .last.tick-down {
+        animation: none;
+    }
+}
+
 .quote-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

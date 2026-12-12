@@ -7,9 +7,9 @@ Trade Lens is a stock market trading and analysis tool. Keep the stocks, indices
 ## Highlights
 
 - **Watchlists.** Make your own named lists, or browse the ready-made market lists (world indices, US technology, UK and European equities, ETFs, commodities, FX, crypto and more).
-- **Live prices.** Each row shows the price, today's move and a sparkline, refreshed every minute.
+- **Live prices.** Each row shows the price, today's move and a sparkline, refreshed every minute. A price flashes green or red when it ticks, and a list can be sorted by its top gainers or losers.
 - **Search as you type.** Find an instrument by symbol or name. If it isn't in Trade Lens yet, the search looks it up on Yahoo Finance, and adding it makes it available to everyone.
-- **Charts.** Price charts from one day to the full history, with key stats such as market cap, P/E and dividend.
+- **Charts.** Price charts from one day to the full history, with where the price sits in its day's and 52-week ranges, and key stats such as market cap, P/E and dividend.
 - **Indicators.** Moving averages, Bollinger Bands, volume, RSI, MACD and volatility, plus a price and volume history table.
 - **Signals.** Moving-average and MACD crossovers, RSI going overbought or oversold, closes outside the Bollinger Bands and unusual volume are marked on the chart. Watchlist rows are tagged when one happened in the last week.
 - **Compare with an index.** See whether an instrument is beating the market.
@@ -36,18 +36,19 @@ Then set up the database, your account and the market-data function as described
 
 1. **Sign in** with the email and password of your Supabase account.
 2. **Pick a list** on the left: your own under **Watchlists**, or a ready-made one under **Market lists**. To make a list, type a name at the bottom and choose **Create**.
-3. **Add instruments** to one of your lists: type in the search box above it, then choose **Add** next to a result. Instruments already in the list show **Added**.
-4. **Open an instrument** by choosing its row. Under the chart:
+3. **Add instruments** to one of your lists: type in the search box above it (or press **/** to jump to it), then choose **Add** next to a result. Instruments already in the list show **Added**.
+4. **Sort a list** with **List order**, **Top gainers** or **Top losers** above its rows.
+5. **Open an instrument** by choosing its row. Under the chart:
     - Pick a range from **1D** to **MAX**.
     - Switch the indicators, **Signals** and the **History** table on and off.
     - Pick an index under **Compare with**. Type while the list is open to filter it, use ↑ and ↓ to move, Enter to choose and Escape to close.
     - Hover over the chart, or drag sideways on a phone, to read each bar's values.
-5. **Go back** to the list with the back link or your browser's Back.
-6. **Tidy up**: choose **×** on a row to take an instrument out of your list. **Rename** and **Delete** are next to the list's name. Market lists can't be changed.
-7. **Settings** (the cog, top right):
+6. **Go back** to the list with the back link or your browser's Back.
+7. **Tidy up**: choose **×** on a row to take an instrument out of your list. **Rename** and **Delete** are next to the list's name. Market lists can't be changed.
+8. **Settings** (the cog, top right):
     - **Account**: add or change your name.
     - **Theme**: switch between Dark and Light.
-    - **Charts**: choose the range and indicators charts open with.
+    - **Charts**: choose the range, indicators and comparison index charts open with.
 
 ## Contributing
 
