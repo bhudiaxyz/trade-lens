@@ -41,7 +41,7 @@
     justify-self: start;
     padding: 0.2rem 0.4rem;
     margin-left: -0.4rem;
-    font-size: 0.87rem;
+    font-size: var(--text-sm);
 }
 
 .dialog h2:focus {
@@ -76,7 +76,7 @@
     justify-self: end;
     color: var(--muted);
     font-weight: 400;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -84,7 +84,7 @@
 
 .dialog .menu-item .chevron {
     color: var(--muted);
-    font-size: 1.2rem;
+    font-size: var(--title-sm);
     line-height: 1;
 }
 
@@ -97,7 +97,7 @@
 .dialog legend {
     margin-bottom: 0.5rem;
     color: var(--muted);
-    font-size: 0.87rem;
+    font-size: var(--text-sm);
 }
 
 .choices {
@@ -124,7 +124,7 @@
 
 .choices.studies .choice {
     padding: 0.4rem 0.6rem;
-    font-size: 0.93rem;
+    font-size: var(--text-md);
 }
 
 .choice input {
@@ -153,11 +153,11 @@
 
 .dialog .account .label {
     color: var(--muted);
-    font-size: 0.87rem;
+    font-size: var(--text-sm);
 }
 
 .dialog .account .name {
-    font-size: 1.05rem;
+    font-size: var(--text-lg);
     font-weight: 600;
     overflow-wrap: anywhere;
 }
@@ -180,21 +180,7 @@
 
 .dialog .field label {
     color: var(--muted);
-    font-size: 0.87rem;
-}
-
-.dialog .hint {
-    color: var(--muted);
-    font-size: 0.82rem;
-}
-
-select {
-    font: inherit;
-    color: var(--text);
-    background: var(--raise);
-    border: 1px solid var(--rule);
-    border-radius: var(--radius);
-    padding: 0.55rem 0.75rem;
+    font-size: var(--text-sm);
 }
 
 /* In Settings, a choiceMenu() button sits among form fields, so it takes the select's look. */
@@ -207,10 +193,4 @@ select {
     background: var(--raise);
     border-color: var(--rule);
     padding: 0.55rem 0.75rem;
-}
-
-select:focus-visible {
-    outline: none;
-    border-color: var(--focus);
-    box-shadow: 0 0 0 1px var(--focus);
 }

@@ -34,6 +34,16 @@
     --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
     --radius: 6px;
 
+    /* The type scale: every font-size in the app is one of these (the charts' SVG text excepted: it's in viewBox
+       units, charts/shared.ts). Titles are h1/h2 at 600; text at 400, controls at 500. */
+    --text-xs: 0.78rem; /* tags, hints */
+    --text-sm: 0.87rem; /* labels, secondary text and controls */
+    --text-md: 0.93rem; /* controls, status lines, tables */
+    --text-lg: 1.05rem; /* row symbols and prices, names */
+    --title-sm: 1.2rem; /* section and dialog titles (h2) */
+    --title: 1.6rem; /* screen titles */
+    --title-lg: 2.1rem; /* the open instrument's price */
+
     color-scheme: dark;
     font-family: var(--font);
     font-size: 15px;
@@ -95,7 +105,7 @@ h3 {
 }
 
 h2 {
-    font-size: 1.2rem;
+    font-size: var(--title-sm);
 }
 
 p {

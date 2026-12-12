@@ -8,7 +8,7 @@ import { clamp, invLerp, lerp } from "../../core/math";
 
 import { svg } from "../dom";
 
-import { chartDate, type Direction } from "../format";
+import { chartDate, type Direction, fromUnix } from "../format";
 
 // The price chart and the panes under it share a width and side margins, so their time axes line up.
 export const W = 800;
@@ -94,7 +94,7 @@ export function timeLabel(unix: number, range: Range, timeZone: string | undefin
                 : range === "1y"
                   ? { month: "short" }
                   : { year: "numeric" };
-    return new Date(unix * 1000).toLocaleString(undefined, { ...o, timeZone });
+    return fromUnix(unix).toLocaleString(undefined, { ...o, timeZone });
 }
 
 // A path through an indicator line, broken where it's null (warm-up).

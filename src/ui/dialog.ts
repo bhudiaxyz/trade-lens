@@ -1,6 +1,6 @@
 // Trade Lens dialogs: ask() for confirmations and short forms, and the backdrop-click rule Settings shares.
 
-import { el } from "./dom";
+import { button, el } from "./dom";
 
 export type Field = { label: string; value: string; maxlength?: number; autocomplete?: string };
 
@@ -38,7 +38,7 @@ export function ask(opts: {
         return input;
     });
 
-    const cancel = el("button", { type: "button", class: "quiet" }, "Cancel");
+    const cancel = button("Cancel", () => dialog.close());
     const dialog = el(
         "dialog",
         { class: "dialog", "aria-labelledby": "dialog-title" },
@@ -58,7 +58,6 @@ export function ask(opts: {
             )
         )
     );
-    cancel.addEventListener("click", () => dialog.close());
     closeOnBackdrop(dialog);
 
     document.body.append(dialog);

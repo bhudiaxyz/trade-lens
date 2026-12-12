@@ -57,7 +57,7 @@ src/
   vite-env.d.ts           types for the VITE_SUPABASE_* env values
   styles/                 imported by main.ts in this order (the cascade depends on it)
     theme.css             colour variables for both themes, base elements (section 8)
-    components.css        controls, buttons, choice menus, wordmark and emblem
+    components.css        shared controls: fields and selects, buttons, toggles, hints, choice menus; wordmark, emblem
     sign-in.css           signed-out screen
     workspace.css         top bar, watchlist rail, list, quote rows, direction colours
     instrument.css        instrument panel, chart card, studies, range bars, history, stats
@@ -76,14 +76,15 @@ src/
     indicators.ts         moving averages, Bollinger Bands, RSI, MACD, volatility; intraday test, benchmark rebase
     signals.ts            crosses of those indicators, and volume spikes
   ui/                     builds the DOM
-    dom.ts                el() and svg() element builders, toggles() button rows, error messages
+    dom.ts                el() and svg() builders; button(), statusLine(), toggles(); error messages
     format.ts             price, currency, percent, number and date formatting
     dialog.ts             ask(): Trade Lens dialogs in place of confirm() and prompt()
     preferences.ts        saved theme, chart range, indicators and benchmark (localStorage and the account)
     settings.ts           the Settings button and dialog
     sign-in.ts            signed-out screen and its backdrop; signed-in top bar
     emblem.ts             emblem and wordmark
-    watchlists.ts         signed-in view: watchlist rail, search, list actions
+    watchlists.ts         signed-in view: watchlist rail, list actions, the signals screener
+    instrument-search.ts  the search above a watchlist: catalogue, then the provider; Add
     url.ts                the open list and instrument in the URL and title
     quote-rows.ts         a watchlist's quote rows, and filling in their prices
     instrument.ts         instrument panel: quote, chart, range and study toggles, Compare with
@@ -145,6 +146,16 @@ public/                   icon.svg, rendered PNG icons, manifest.webmanifest
     - A choice menu adds its window scroll and resize listeners only while its list is open, so it needs no cleanup.
     - The watchlist refresh timer stops itself once its view leaves the page.
 - **Text goes in with `textContent`**, never as HTML (`el()` in `ui/dom.ts`).
+- **Shared controls.** Build controls with the shared builders, which carry the shared styles in `components.css`, rather than styling one-offs:
+    - `button(text, onClick, cls)` in `ui/dom.ts`, where `cls` is `quiet` (the default), `primary`, `small`, `danger` or `back`;
+    - `statusLine()` for a screen's live messages;
+    - `toggles()` for a row of pressed/unpressed buttons (`.toggles`, `.small` for secondary rows);
+    - `choiceMenu()` (`ui/choice-menu.ts`) for a searchable choice;
+    - `ask()` (`ui/dialog.ts`) for confirmations and short forms.
+
+    Text fields and selects share one look, and `.hint` is the line of help under a field or heading. Each widget lives with its kind rather than all in one module; a screen's stylesheet adds only layout (`.chart-card .toggles`, `.toggles.sort-bar`).
+
+- **Type comes from the scale** in `theme.css`: `--text-xs`, `--text-sm`, `--text-md`, `--text-lg` for text and `--title-sm`, `--title`, `--title-lg` for titles. Every font-size is one of them, except the charts' SVG text, which is sized in viewBox units. The font is set once, on the body (`--font`), and controls inherit it.
 - **Pop-ups use `ask()` or a styled `<dialog>`**, never `alert`, `confirm` or `prompt`.
 - **Colours are CSS variables** in `theme.css` (section 8). Don't hard-code colours elsewhere.
 
@@ -351,7 +362,7 @@ Charts are plain SVG built with `svg()` (`ui/charts/`). They're coloured by `--c
     - **Sort.** A bar above the rows sorts them by list order, top gainers or top losers (the day's move; rows without one go last). The choice holds for the session, across lists, and is re-applied after each refresh; the focused row keeps its focus.
     - **Signal tags.** A row with a signal in its last five daily bars gets a tag after the symbol: the latest signal's code and an arrow (`BB▼`, `MA▲`). The tooltip lists every one of them with its date, and screen readers get the latest in words. The tags are worked out once per list, as daily signals change once a day.
     - **Relative strength.** Under the move, each row shows its move over the last 63 daily bars (about three months) against the benchmark's over the same days, as a percentage ahead or behind: `(1 + instrument move) / (1 + benchmark move) - 1`, with the benchmark matched by day as in `rebase()`. The benchmark is Settings' default comparison, else the S&P 500 (`SPX`) if the catalogue has it; the index itself gets none.
-- **Recent signals.** A read-only screen (`?list=signals`) of every instrument in the user's own watchlists, each once, with a signal in its last five daily bars, the latest signal first. It's worked out when the screen opens (`scan()` in `ui/watchlists.ts`, through `recentSignals()` in `ui/quote-rows.ts`, which the row tags use too), and again after any change to the lists. Its rows are ordinary quote rows, so they carry the tags, relative strength and the instrument panel.
+- **Recent signals.** A read-only screen (`?list=signals`) of every instrument in the user's own watchlists, each once, with a signal in its last `RECENT_BARS` (5) daily bars, the latest signal first. It's worked out when the screen opens (`scan()` in `ui/watchlists.ts`, through `recentSignals()` in `ui/quote-rows.ts`, which the row tags use too), and again after any change to the lists. Its rows are ordinary quote rows, so they carry the tags, relative strength and the instrument panel.
 - **Instrument panel.** `ui/instrument.ts`. Choosing a row opens the panel beside the rows, or in their place at 1180 px and under.
     - **Contents.** The panel shows the price and move, a chart with range buttons and study toggles, range bars (where the price sits between the day's and the 52-week low and high, `rangeBars()` in `ui/instrument-tables.ts`) and the stats the source has. The History toggle adds a table of the range's bars, newest first: close, change and volume.
     - **Refresh.** An open panel refreshes its quote and chart every minute, quietly: the chart isn't dimmed, and a failed refresh leaves the last prices up.
@@ -379,7 +390,7 @@ Charts are plain SVG built with `svg()` (`ui/charts/`). They're coloured by `--c
     - Surfaces are navy-slate, with one amber accent (`--signal`) for actions.
     - Green and red are kept for direction: price moves (`--up`, `--down`) and signal markers (`--mark-up`, `--mark-down`).
     - Focus rings use `--focus`, which darkens in the light theme so it stays visible on white.
-    - Type is IBM Plex Sans (Google Fonts) with tabular numerals.
+    - Type is IBM Plex Sans (Google Fonts) with tabular numerals, at the sizes of the type scale (section 2, Conventions): titles at weight 600, controls at 500, text at 400.
 - **Emblem and icons.** The emblem is a lens over three candlesticks in an uptrend. `ui/emblem.ts` draws it inline, coloured by the theme. `public/icon.svg` is the same mark with fixed colours on a navy tile.
     - `apple-touch-icon.png` (180 px), `icon-192.png` and `icon-512.png` are rendered from `icon.svg`, and must be re-rendered when it changes.
     - `manifest.webmanifest` lists them.

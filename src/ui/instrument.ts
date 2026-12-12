@@ -10,7 +10,7 @@ import { studyPane } from "./charts/panes";
 import { priceChart } from "./charts/price";
 import { linkHover } from "./charts/shared";
 import { moveBadge } from "./charts/sparkline";
-import { el, errorText, toggles } from "./dom";
+import { button, el, errorText, statusLine, toggles } from "./dom";
 import { choiceMenu } from "./choice-menu";
 import { change, currencyLabel, direction, marketTime, percent, price, venue } from "./format";
 import { historyTable, rangeBars, statsGrid } from "./instrument-tables";
@@ -34,12 +34,7 @@ export function renderInstrument(
     let bench: { detail: DetailResponse; range: Range } | null = null; // drawn only while it matches `shown`
     const lifetime = new AbortController();
 
-    const back = el(
-        "button",
-        { type: "button", class: "quiet back", "aria-label": `Back to ${listName}` },
-        `← ${listName}`
-    );
-    back.addEventListener("click", onClose);
+    const back = button(`← ${listName}`, onClose, "quiet back", { "aria-label": `Back to ${listName}` });
     const head = el(
         "header",
         { class: "instrument-head" },
@@ -51,7 +46,7 @@ export function renderInstrument(
     linkHover(chartBox);
     const historyBox = el("div", { class: "history" });
     const statsBox = el("div", { class: "stats" });
-    const status = el("p", { class: "status", role: "status", "aria-live": "polite" });
+    const status = statusLine();
 
     const ranges = toggles(
         "Chart range",
@@ -71,7 +66,7 @@ export function renderInstrument(
             redraw();
         }
     );
-    studyToggles.group.classList.add("studies");
+    studyToggles.group.classList.add("studies", "small");
 
     // Compare with an index: the catalogue's, less this one. Opens on the Settings default; a choice here is for this
     // view only, like the range and study toggles.

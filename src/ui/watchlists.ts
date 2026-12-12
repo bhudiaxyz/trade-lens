@@ -6,7 +6,6 @@
 import type { Client } from "../data/supabase";
 import {
     addToWatchlist,
-    catalogueFound,
     createWatchlist,
     deleteWatchlist,
     listCatalogueWatchlists,
@@ -14,20 +13,18 @@ import {
     listWatchlists,
     removeFromWatchlist,
     renameWatchlist,
-    searchInstruments,
     type InstrumentSummary as Summary,
     type Watchlist,
     WATCHLIST_NAME_MAX,
 } from "../data/watchlists";
-import { type Found, getQuotes, QUOTE_TTL_MS, searchMarket } from "../data/market";
+import { getQuotes, QUOTE_TTL_MS } from "../data/market";
 import { ask } from "./dialog";
-import { el, errorText } from "./dom";
+import { button, el, errorText, statusLine } from "./dom";
 import { renderInstrument } from "./instrument";
+import { instrumentSearch, SEARCH_ID } from "./instrument-search";
 import { savedCompare } from "./preferences";
-import { quoteRows, type QuoteRows, recentSignals, SIGNAL_RANGE } from "./quote-rows";
+import { quoteRows, type QuoteRows, RECENT_BARS, recentSignals, SIGNAL_RANGE } from "./quote-rows";
 import { listKey, placeInUrl, writePlace } from "./url";
-
-const SEARCH_DELAY_MS = 250; // after the last key, before searching as you type
 
 const SCREENER_SLUG = "signals"; // its ?list= key; a curated list can't take it (see load)
 
@@ -44,7 +41,6 @@ export async function mountWatchlists(
 ): Promise<void> {
     let lists: Watchlist[] = []; // the user's own, then the curated ones
     let selectedKey: string | null = null; // listKey()
-    let results: (Summary | Found)[] = []; // a Found is the market provider's, not yet in the catalogue
     let selectedInstrumentId: number | null = null;
     let rows: QuoteRows | null = null;
     let filling: Promise<void> = Promise.resolve(); // the latest rows' first fill
@@ -57,7 +53,7 @@ export async function mountWatchlists(
 
     const nav = el("nav", { class: "lists", "aria-label": "Watchlists" });
     const view = el("section", { class: "list-view", "aria-labelledby": "list-title" });
-    const status = el("p", { class: "status", role: "status", "aria-live": "polite" });
+    const status = statusLine();
     const detail = el("section", { class: "instrument" });
     root.replaceChildren(nav, view, detail);
 
@@ -84,7 +80,6 @@ export async function mountWatchlists(
         const { list, item } = placeInUrl(lists);
         if (list && listKey(list) !== selectedKey) {
             selectedKey = listKey(list);
-            results = [];
             closeInstrument();
             renderNav();
             renderView();
@@ -100,7 +95,7 @@ export async function mountWatchlists(
         (event) => {
             const typing =
                 event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable]");
-            const search = document.getElementById("instrument-search");
+            const search = document.getElementById(SEARCH_ID);
             if (event.key !== "/" || typing || event.ctrlKey || event.metaKey || event.altKey || !search) return;
             event.preventDefault();
             search.focus();
@@ -150,7 +145,7 @@ export async function mountWatchlists(
             if (selected() !== screener || !table.isConnected) return;
             status.textContent = screener.items.length
                 ? ""
-                : `No signals in your watchlists' ${items.length} instruments in the last five sessions.`;
+                : `No signals in your watchlists' ${items.length} instruments in the last ${RECENT_BARS} sessions.`;
             renderTable(table, screener);
             readUrl(); // a bookmarked instrument can open now
         } catch (error) {
@@ -189,7 +184,6 @@ export async function mountWatchlists(
             if (listKey(list) === selectedKey) pick.setAttribute("aria-current", "true");
             pick.addEventListener("click", () => {
                 selectedKey = listKey(list);
-                results = [];
                 closeInstrument();
                 renderNav();
                 renderView();
@@ -263,7 +257,7 @@ export async function mountWatchlists(
                 el(
                     "p",
                     { class: "hint" },
-                    "Instruments in your watchlists with a signal in the last five sessions, latest first. Hover over a tag for its signals."
+                    `Instruments in your watchlists with a signal in the last ${RECENT_BARS} sessions, latest first. Hover over a tag for its signals.`
                 ),
                 status,
                 table
@@ -321,54 +315,20 @@ export async function mountWatchlists(
             }
         });
 
-        const query = el("input", {
-            type: "search",
-            id: "instrument-search",
-            name: "q",
-            required: "",
-            placeholder: "Symbol or name (press /)",
-            "aria-keyshortcuts": "/",
-        });
-        const found = el("ul", { class: "results" });
-        const search = el(
-            "form",
-            { class: "search", role: "search" },
-            el(
-                "label",
-                { for: "instrument-search", class: "visually-hidden" },
-                `Find instruments to add to ${list.name}`
-            ),
-            query,
-            el("button", { type: "submit" }, "Search")
-        );
-        let searches = 0; // only the latest search's results are shown
-        let typing = 0;
-        const runSearch = async (): Promise<void> => {
-            const q = query.value.trim();
-            const mine = ++searches;
-            const current = () => mine === searches && found.isConnected;
-            try {
-                let hits: (Summary | Found)[] = q ? await searchInstruments(db, q) : [];
-                if (q && !hits.length && current()) {
-                    status.textContent = `Searching Yahoo Finance for "${q}"…`;
-                    hits = await searchMarket(db, q);
-                }
-                if (!current()) return;
-                results = hits;
-                status.textContent = !q || hits.length ? "" : `Nothing matches "${q}".`;
-                renderResults(found, list.id);
-            } catch (error) {
-                if (current()) status.textContent = errorText(error);
-            }
-        };
-        query.addEventListener("input", () => {
-            clearTimeout(typing);
-            typing = window.setTimeout(runSearch, SEARCH_DELAY_MS);
-        });
-        search.addEventListener("submit", (event) => {
-            event.preventDefault();
-            clearTimeout(typing);
-            void runSearch();
+        const { form: search, found } = instrumentSearch(db, list.name, status, {
+            items: () => selected()?.items ?? [],
+            add: (row, done) =>
+                change(
+                    async () => {
+                        await addToWatchlist(db, list.id, (await row()).id);
+                    },
+                    () => {
+                        const table = view.querySelector<HTMLDivElement>(".table-wrap");
+                        const now = selected();
+                        if (table && now) renderTable(table, now);
+                        done();
+                    }
+                ),
         });
 
         const table = el("div", { class: "table-wrap" });
@@ -384,51 +344,7 @@ export async function mountWatchlists(
             status,
             table
         );
-        renderResults(found, list.id);
         renderTable(table, list);
-    }
-
-    function renderResults(found: HTMLUListElement, listId: number): void {
-        const list = lists.find((l) => !l.slug && l.id === listId);
-        if (!list) return;
-        const have = new Set(list.items.map((item) => item.id));
-        // A Found has no id yet; it's already listed if a row has its symbol, as either form.
-        const listed = (r: Summary | Found) =>
-            "id" in r ? have.has(r.id) : list.items.some((i) => i.symbol === r.symbol || i.symbol_alt === r.symbol);
-        found.replaceChildren(
-            ...results.map((instrument) => {
-                const add = el("button", { type: "button", class: "primary small" }, "Add");
-                if (listed(instrument)) {
-                    add.textContent = "Added";
-                    add.disabled = true;
-                }
-                add.addEventListener("click", () => {
-                    add.disabled = true; // until the list re-renders; a second click would add it twice
-                    void change(
-                        async () => {
-                            const row = "id" in instrument ? instrument : await catalogueFound(db, instrument);
-                            results = results.map((r) => (r === instrument ? row : r));
-                            await addToWatchlist(db, listId, row.id);
-                        },
-                        () => {
-                            const table = view.querySelector<HTMLDivElement>(".table-wrap");
-                            const now = selected();
-                            if (table && now) renderTable(table, now);
-                            renderResults(found, listId);
-                            status.textContent = `Added ${instrument.symbol} to ${list.name}.`;
-                        }
-                    ).finally(() => (add.disabled = false)); // a success has replaced this button by now
-                });
-                return el(
-                    "li",
-                    {},
-                    el("span", { class: "symbol" }, instrument.symbol),
-                    el("span", { class: "name" }, instrument.name),
-                    el("span", { class: "venue" }, instrument.exchange || instrument.kind),
-                    add
-                );
-            })
-        );
     }
 
     function renderTable(wrap: HTMLElement, list: Watchlist): void {

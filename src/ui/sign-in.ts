@@ -5,7 +5,7 @@
 import type { User } from "@supabase/supabase-js";
 import { clamp, rng } from "../core/math";
 import type { Client } from "../data/supabase";
-import { el, errorText, svg } from "./dom";
+import { button, el, errorText, statusLine, svg } from "./dom";
 import { wordmark } from "./emblem";
 import { settingsButton } from "./settings";
 
@@ -83,7 +83,7 @@ export function renderSignIn(root: HTMLElement, db: Client): void {
         autocomplete: "current-password",
     });
     const submit = el("button", { type: "submit", class: "primary" }, "Sign in");
-    const status = el("p", { class: "status", role: "status", "aria-live": "polite" });
+    const status = statusLine();
 
     const form = el(
         "form",
@@ -166,7 +166,6 @@ export function bootSplash(stages: number): {
 
 // The signed-in top bar.
 export function topBar(db: Client, user: User): HTMLElement {
-    const signOut = el("button", { type: "button", class: "quiet" }, "Sign out");
-    signOut.addEventListener("click", () => void db.auth.signOut());
+    const signOut = button("Sign out", () => void db.auth.signOut());
     return el("header", { class: "top-bar" }, wordmark("span"), settingsButton(db, user), signOut);
 }

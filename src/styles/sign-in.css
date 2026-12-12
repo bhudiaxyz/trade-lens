@@ -115,7 +115,7 @@
 .boot-step {
     margin: 0;
     color: var(--muted);
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     min-height: 1.4em;
 }
 
@@ -171,7 +171,7 @@
 }
 
 .sign-in label {
-    font-size: 0.87rem;
+    font-size: var(--text-sm);
     color: var(--muted);
 }
 
@@ -195,6 +195,6 @@
 }
 
 .notice .wordmark {
-    font-size: 2rem;
+    font-size: var(--title-lg);
     color: var(--text);
 }

@@ -10,7 +10,7 @@ import { type InstrumentSummary, listIndices } from "../data/watchlists";
 import { INDICATORS, RANGE_LABELS } from "./chart-options";
 import { choiceMenu } from "./choice-menu";
 import { closeOnBackdrop } from "./dialog";
-import { el, errorText, svg } from "./dom";
+import { button, el, errorText, svg } from "./dom";
 import {
     applyTheme,
     saveCompare,
@@ -59,13 +59,10 @@ function page(id: string, title: string, back: (() => void) | null, done: () => 
     const heading = el("h2", { id, tabindex: "-1" }, title);
     const head = el("div", { class: "page-head" });
     if (back) {
-        const link = el("button", { type: "button", class: "quiet back" }, "← Settings");
-        link.addEventListener("click", back);
-        head.append(link);
+        head.append(button("← Settings", back, "quiet back"));
     }
     head.append(heading);
-    const finish = el("button", { type: "button", class: "primary" }, "Done");
-    finish.addEventListener("click", done);
+    const finish = button("Done", done, "primary");
     const section = el(
         "section",
         { class: "page", "aria-labelledby": id },
@@ -239,7 +236,11 @@ export function settingsButton(db: Client, user: User): HTMLElement {
             {},
             el("legend", {}, "Default style and indicators"),
             el("div", { class: "choices studies" }, ...indicators),
-            el("p", { class: "hint" }, "How a price chart opens: candles or a line, linear or log scale, and its indicators.")
+            el(
+                "p",
+                { class: "hint" },
+                "How a price chart opens: candles or a line, linear or log scale, and its indicators."
+            )
         ),
         el(
             "div",

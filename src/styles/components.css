@@ -1,8 +1,9 @@
 /* Shared pieces: form controls, buttons, the wordmark and emblem. */
 
-/* Controls */
+/* Controls: text fields and selects share one look; buttons below. */
 
-input {
+input,
+select {
     font: inherit;
     color: var(--text);
     background: var(--raise);
@@ -16,14 +17,22 @@ input::placeholder {
     color: var(--muted);
 }
 
-input:hover {
+input:hover,
+select:hover {
     border-color: var(--rule-hover);
 }
 
-input:focus-visible {
+input:focus-visible,
+select:focus-visible {
     outline: none;
     border-color: var(--focus);
     box-shadow: 0 0 0 1px var(--focus);
+}
+
+/* A line of help under a field or a heading. */
+.hint {
+    color: var(--muted);
+    font-size: var(--text-xs);
 }
 
 button {
@@ -76,7 +85,7 @@ button.danger:hover:not(:disabled) {
 
 button.small {
     padding: 0.3rem 0.7rem;
-    font-size: 0.87rem;
+    font-size: var(--text-sm);
 }
 
 .status:empty {
@@ -85,7 +94,7 @@ button.small {
 
 .status {
     color: var(--muted);
-    font-size: 0.93rem;
+    font-size: var(--text-md);
 }
 
 .empty {
@@ -138,6 +147,30 @@ button.small {
 .emblem .down {
     fill: var(--down);
     stroke: var(--down);
+}
+
+/* toggles() (ui/dom.ts): a row of quiet buttons, the pressed ones raised. .small for the secondary rows (studies,
+   sort). */
+.toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+.toggles button {
+    padding: 0.35rem 0.8rem;
+    font-size: var(--text-md);
+}
+
+.toggles.small button {
+    font-size: var(--text-sm);
+    padding: 0.3rem 0.65rem;
+}
+
+.toggles button[aria-pressed="true"] {
+    color: var(--text);
+    background: var(--raise);
+    border-color: var(--rule);
 }
 
 /* choiceMenu() (ui/choice-menu.ts): a quiet button (button.quiet, as Rename and Delete) and a popover list in the

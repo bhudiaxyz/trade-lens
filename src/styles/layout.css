@@ -84,10 +84,10 @@
     }
 
     .instrument-head h2 {
-        font-size: 1.4rem;
+        font-size: var(--title-sm);
     }
 
     .quote .last {
-        font-size: 1.75rem;
+        font-size: var(--title);
     }
 }

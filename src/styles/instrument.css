@@ -35,7 +35,7 @@
 }
 
 .instrument-head h2 {
-    font-size: 1.75rem;
+    font-size: var(--title);
     letter-spacing: -0.01em;
 }
 
@@ -47,13 +47,13 @@
 }
 
 .quote .last {
-    font-size: 2.1rem;
+    font-size: var(--title-lg);
     font-weight: 600;
     letter-spacing: -0.01em;
 }
 
 .quote .move {
-    font-size: 1.15rem;
+    font-size: var(--title-sm);
 }
 
 .quote .move .badge {
@@ -64,7 +64,7 @@
 .quote .as-of {
     margin-top: 0.2rem;
     color: var(--muted);
-    font-size: 0.93rem;
+    font-size: var(--text-md);
 }
 
 .chart-card {
@@ -98,7 +98,6 @@
 .chart .none {
     fill: var(--muted);
     font-size: 12px;
-    font-family: var(--font);
 }
 
 .chart .hover-rule {
@@ -171,7 +170,6 @@
 .chart .prev-label {
     fill: var(--text);
     font-size: 13px;
-    font-family: var(--font);
 }
 
 .chart .candles .up {
@@ -230,7 +228,6 @@
 
 .chart .legend {
     font-size: 13px;
-    font-family: var(--font);
 }
 
 .chart .legend tspan {
@@ -257,21 +254,14 @@
     border-top: 1px solid var(--row-rule);
 }
 
-.ranges {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem;
+/* The chart card's rows of toggles (ranges, then studies); their buttons are .toggles (components.css). */
+.chart-card .toggles {
     padding: 0.5rem 0.75rem 0.75rem;
     border-top: 1px solid var(--rule);
 }
 
-.ranges.studies {
+.chart-card .toggles.studies {
     padding-top: 0.4rem;
-}
-
-.ranges.studies button {
-    font-size: 0.87rem;
-    padding: 0.3rem 0.65rem;
 }
 
 .compare-row {
@@ -297,7 +287,7 @@
 .history table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.93rem;
+    font-size: var(--text-md);
 }
 
 .history th,
@@ -330,17 +320,6 @@
     color: var(--down);
 }
 
-.ranges button {
-    padding: 0.35rem 0.8rem;
-    font-size: 0.93rem;
-}
-
-.ranges button[aria-pressed="true"] {
-    color: var(--text);
-    background: var(--raise);
-    border-color: var(--rule);
-}
-
 .stats {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
@@ -369,7 +348,7 @@
     grid-template-columns: auto 1fr auto;
     align-items: center;
     gap: 0.35rem 0.75rem;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
 }
 
 .range-bar .label {

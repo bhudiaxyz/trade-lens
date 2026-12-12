@@ -58,9 +58,12 @@ export function compact(value: number | null | undefined): string {
     return fixed(value).replace(/\.00$/, "");
 }
 
+// Unix seconds (the market data's times) as a Date.
+export const fromUnix = (unix: number): Date => new Date(unix * 1000);
+
 export function date(unix: number | null | undefined, timeZone?: string): string {
     if (unix == null) return "—";
-    return new Date(unix * 1000).toLocaleDateString(undefined, {
+    return fromUnix(unix).toLocaleDateString(undefined, {
         day: "numeric",
         month: "short",
         year: "numeric",
@@ -82,7 +85,7 @@ export function chartDate(timeZone: string | undefined, withTime: boolean): (uni
     });
     return (unix) => {
         const p: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {};
-        for (const { type, value } of parts.formatToParts(unix * 1000)) p[type] = value;
+        for (const { type, value } of parts.formatToParts(fromUnix(unix))) p[type] = value;
         const day = `${p.day} ${MONTHS[Number(p.month) - 1]} ${p.year}`;
         return withTime ? `${day} ${p.hour}:${p.minute}` : day;
     };
@@ -90,7 +93,7 @@ export function chartDate(timeZone: string | undefined, withTime: boolean): (uni
 
 // "10 Dec, 16:00 UTC-5": the exchange's own clock, as a broker shows it.
 export function marketTime(unix: number, timeZone: string | null): string {
-    return new Date(unix * 1000).toLocaleString(undefined, {
+    return fromUnix(unix).toLocaleString(undefined, {
         day: "numeric",
         month: "short",
         hour: "2-digit",

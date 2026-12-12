@@ -11,12 +11,12 @@ import { type Signal, SIGNAL_CODES, signalLabel, signals } from "../analysis/sig
 import type { InstrumentSummary, Watchlist } from "../data/watchlists";
 import { type Point, points } from "./charts/shared";
 import { moveBadge, sparkline } from "./charts/sparkline";
-import { el, errorText, toggles } from "./dom";
+import { button, el, errorText, toggles } from "./dom";
 import { chartDate, direction, percent, price } from "./format";
 
 export const SIGNAL_RANGE: Range = "6mo"; // daily bars, enough for SMA 50 and MACD to warm up
 
-const RECENT_BARS = 5; // a week of sessions
+export const RECENT_BARS = 5; // a week of sessions: the tags' and the screener's window
 
 const RS_BARS = 63; // about three months of sessions, for relative strength
 
@@ -107,17 +107,10 @@ export function quoteRows(
     const rows = slots.map((slot) => {
         const remove = on.remove;
         if (!remove) return el("li", { class: "quote-row" }, slot.pick);
-        const drop = el(
-            "button",
-            {
-                type: "button",
-                class: "quiet drop",
-                "aria-label": `Remove ${slot.item.symbol} from ${list.name}`,
-                title: "Remove",
-            },
-            "×"
-        );
-        drop.addEventListener("click", () => remove(slot.item));
+        const drop = button("×", () => remove(slot.item), "quiet drop", {
+            "aria-label": `Remove ${slot.item.symbol} from ${list.name}`,
+            title: "Remove",
+        });
         return el("li", { class: "quote-row" }, slot.pick, drop);
     });
 
@@ -142,7 +135,7 @@ export function quoteRows(
             arrange();
         }
     );
-    sorter.group.classList.add("sort-bar");
+    sorter.group.classList.add("sort-bar", "small");
 
     // Relative strength: the move over RS_BARS against the benchmark's over the same days, as a fraction (0.05 is
     // 5% ahead of it).

@@ -1,5 +1,6 @@
-// DOM helpers used across the UI: el() and svg() element builders, a row of toggle buttons, and errorText() for
-// user-facing messages.
+// DOM helpers used across the UI: el() and svg() element builders, the shared controls built from them (a button,
+// a row of toggle buttons, a status line), and errorText() for user-facing messages. The other shared widgets have
+// their own files: ask() in dialog.ts and choiceMenu() in choice-menu.ts.
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 type Attrs = Record<string, string>;
@@ -28,24 +29,34 @@ export function svg<K extends keyof SVGElementTagNameMap>(
     return node;
 }
 
-// A row of toggle buttons; `isOn` decides each one's aria-pressed, `sync` re-reads them all.
+// A type=button button. `cls` picks from the shared button styles (components.css): quiet, primary, small, danger,
+// back; `attrs` adds any others (aria-label, title).
+export function button(text: string, onClick: () => void, cls = "quiet", attrs: Attrs = {}): HTMLButtonElement {
+    const b = el("button", { type: "button", class: cls, ...attrs }, text);
+    b.addEventListener("click", onClick);
+    return b;
+}
+
+// A polite live region for a screen's messages (loading, saved, errors).
+export const statusLine = (): HTMLParagraphElement =>
+    el("p", { class: "status", role: "status", "aria-live": "polite" });
+
+// A row of toggle buttons (.toggles); `isOn` decides each one's aria-pressed, `sync` re-reads them all.
 export function toggles<T>(
     label: string,
     items: readonly [T, string][],
     isOn: (value: T) => boolean,
     onClick: (value: T) => void
 ): { group: HTMLElement; sync: () => void } {
-    const buttons = items.map(([value, text]) => {
-        const b = el("button", { type: "button", class: "quiet" }, text);
-        b.addEventListener("click", () => {
+    const buttons = items.map(([value, text]) =>
+        button(text, () => {
             onClick(value);
             sync();
-        });
-        return b;
-    });
+        })
+    );
     const sync = () => buttons.forEach((b, i) => b.setAttribute("aria-pressed", String(isOn(items[i][0]))));
     sync();
-    return { group: el("div", { class: "ranges", role: "group", "aria-label": label }, ...buttons), sync };
+    return { group: el("div", { class: "toggles", role: "group", "aria-label": label }, ...buttons), sync };
 }
 
 export function errorText(error: unknown): string {
