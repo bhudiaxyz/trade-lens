@@ -1,4 +1,5 @@
-// A watchlist's instruments as quote rows: symbol and name, today's sparkline, price and move, and a remove button.
+// A watchlist's instruments as quote rows: symbol and name, today's sparkline, price and move, and a remove button
+// (none for a curated list, which is read only).
 // The rows render at once; fill() puts the prices in when they arrive, and again on each refresh. The first fill
 // also tags rows with signals from the last few daily bars.
 
@@ -35,13 +36,17 @@ export function quoteRows(
     list: Watchlist,
     on: {
         open: (item: InstrumentSummary) => void;
-        remove: (item: InstrumentSummary) => void;
+        remove?: (item: InstrumentSummary) => void; // left out for a read-only list
         error: (message: string) => void;
     }
 ): QuoteRows {
     if (!list.items.length) {
         return {
-            element: el("p", { class: "empty" }, `${list.name} is empty. Search above to add instruments.`),
+            element: el(
+                "p",
+                { class: "empty" },
+                on.remove ? `${list.name} is empty. Search above to add instruments.` : `${list.name} is empty.`
+            ),
             fill: async () => {},
             select: () => {},
         };
@@ -69,6 +74,8 @@ export function quoteRows(
     });
 
     const rows = slots.map((slot) => {
+        const remove = on.remove;
+        if (!remove) return el("li", { class: "quote-row" }, slot.pick);
         const drop = el(
             "button",
             {
@@ -79,7 +86,7 @@ export function quoteRows(
             },
             "×"
         );
-        drop.addEventListener("click", () => on.remove(slot.item));
+        drop.addEventListener("click", () => remove(slot.item));
         return el("li", { class: "quote-row" }, slot.pick, drop);
     });
 

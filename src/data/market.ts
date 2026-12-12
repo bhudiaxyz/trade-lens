@@ -7,6 +7,7 @@ import type { Instrument } from "./watchlists";
 
 import {
     type DetailResponse,
+    type Found,
     type InstrumentRef,
     MAX_INSTRUMENTS,
     type MarketRequest,
@@ -14,11 +15,13 @@ import {
     QUOTE_TTL_MS,
     type QuotesResponse,
     type Range,
+    SEARCH_MAX,
+    type SearchResponse,
     type Series,
     type Stats,
 } from "../supabase/functions/_shared/market/types";
 
-export type { DetailResponse, Quote, Range, Series, Stats };
+export type { DetailResponse, Found, Quote, Range, Series, Stats };
 
 export { QUOTE_TTL_MS };
 
@@ -56,6 +59,12 @@ export async function getQuotes(db: Client, instruments: Ref[], range: Range = "
         batch.forEach((i, n) => recent.set(key(i, range), { at: now, value: quotes[n] ?? null }));
     }
     return instruments.map((i) => recent.get(key(i, range))?.value ?? null);
+}
+
+// The market provider's matches, for when the catalogue has none.
+export async function searchMarket(db: Client, query: string): Promise<Found[]> {
+    const q = query.trim().slice(0, SEARCH_MAX);
+    return q ? (await call<SearchResponse>(db, { search: q })).results : [];
 }
 
 export function getDetail(db: Client, instrument: Ref, range: Range): Promise<DetailResponse> {

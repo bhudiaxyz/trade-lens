@@ -6,16 +6,16 @@ Instructions for coding agents working in this repository. Explicit user instruc
 
 - Trade Lens: a stock market trading and analysis tool. TypeScript, Vite, three.js, Supabase (`@supabase/supabase-js`); package manager npm. `CONTRIBUTING.md` is the design document.
 - Commands:
-  - `npm run dev`: dev server on port 5392 (`/trade-lens/`).
-  - `npm run typecheck`.
-  - `npm run build`.
-  - `npm run format`: Prettier (run it on the files you touch only).
-  - `npm run functions:check`: `deno check` the market Edge Function.
-  - `npm run functions:deploy -- --project-ref <ref>`: deploys it. Deploying is outward-facing; leave it to the user.
-  - There's no test suite yet.
+    - `npm run dev`: dev server on port 5392 (`/trade-lens/`).
+    - `npm run typecheck`.
+    - `npm run build`.
+    - `npm run format`: Prettier (run it on the files you touch only).
+    - `npm run functions:check`: `deno check` the market Edge Function.
+    - `npm run functions:deploy -- --project-ref <ref>`: deploys it. Deploying is outward-facing; leave it to the user.
+    - There's no test suite yet.
 - Layout: `src/core/` holds dependency-free helpers (`math.ts`: clamp, lerp, a seeded generator) that any layer may use, `src/data/` talks to Supabase, `src/analysis/` holds pure indicator maths (no DOM), `src/ui/` builds the DOM, `src/styles/` holds the CSS (imported in order by `src/main.ts`), `db/` holds the Supabase SQL. `src/supabase/` is the Supabase CLI workdir: Edge Functions in Deno, excluded from `tsconfig.json`; the browser imports only `functions/_shared/market/types.ts`. All source lives under `src/`. See `CONTRIBUTING.md` "2. Architecture".
 - Market data providers implement `MarketProvider` and register in `src/supabase/functions/_shared/market/providers.ts`; the browser never calls a data source directly.
-- Security lives in `db/schema.sql` and `db/supabase-anon.sql`: only `instrument` is public; `user_profile`, `user_preference`, `watchlist` and `watchlist_item` are readable and writable only by their signed-in user. Never weaken a grant or policy to make something work. Schema changes need matching updates to `src/data/database.types.ts`, and `schema.sql` must stay re-runnable and upgrade an existing database in place without losing data (as it does for `watchlist.owner`).
+- Security lives in `db/schema.sql` and `db/supabase-anon.sql`: only `instrument` and the active catalogue watchlists are public (signed-in users may also add instruments); `user_profile`, `user_preference`, `watchlist` and `watchlist_item` are readable and writable only by their signed-in user. Never weaken a grant or policy to make something work. Schema changes need matching updates to `src/data/database.types.ts`, `schema.sql` builds a new database and stays re-runnable, and changes to existing tables also go in `db/migration.sql` as idempotent ALTERs that keep every row (see `CONTRIBUTING.md` "3. Database").
 - Only the anon or publishable key goes in the browser (`VITE_SUPABASE_ANON_KEY`); never the `service_role` key. Don't read or print `.env.local`.
 - Colours are CSS variables in `src/styles/theme.css`, defined for both themes (`:root` and `:root[data-theme="light"]`); don't hard-code colours elsewhere. Amber (`--signal`) is for actions; green and red are reserved for direction: price moves (`--up`, `--down`) and signal markers (`--mark-up`, `--mark-down`).
 - The PNG icons in `public/` are rendered from `public/icon.svg`; re-render them when it changes.
@@ -31,12 +31,12 @@ Instructions for coding agents working in this repository. Explicit user instruc
 - Insert names and labels with `textContent`, never raw HTML.
 - Pop-ups use `ask()` (`src/ui/dialog.ts`) or a styled `<dialog>`, never `alert`, `confirm` or `prompt`.
 - File layout, in this order:
-  1. The header comment, then the imports (and re-exports).
-  2. Constants, exported and not (including exported values such as a client or a provider object).
-  3. Types, exported and not, followed by any constants that need them (typed with, or built from, a type in the same file).
-  4. Functions: non-exported helpers first, then exported functions (`const` arrow functions count as functions).
-  Statements that run when the module loads (`Deno.serve`, `main.ts`'s start-up) come last.
-  Within that order, a constant or type comes after every constant or type it refers to, whether imported or defined in the file. Function bodies may refer to anything, as they run later.
+    1. The header comment, then the imports (and re-exports).
+    2. Constants, exported and not (including exported values such as a client or a provider object).
+    3. Types, exported and not, followed by any constants that need them (typed with, or built from, a type in the same file).
+    4. Functions: non-exported helpers first, then exported functions (`const` arrow functions count as functions).
+       Statements that run when the module loads (`Deno.serve`, `main.ts`'s start-up) come last.
+       Within that order, a constant or type comes after every constant or type it refers to, whether imported or defined in the file. Function bodies may refer to anything, as they run later.
 - Name a value once when more than one module relies on it (see `CONTRIBUTING.md` "2. Architecture").
 - Don't add, remove or upgrade dependencies unless the task needs it.
 

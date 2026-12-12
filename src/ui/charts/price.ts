@@ -44,7 +44,7 @@ export function priceChart(
         previousClose: number | null;
         dir: Direction;
         timeZone: string | null;
-        label: (v: number) => string;
+        label: (v: number, digits?: number) => string; // digits: decimals, 2 unless given
         studies: ReadonlySet<Study>;
         compare: { symbol: string; series: Series } | null;
     }
@@ -98,12 +98,16 @@ export function priceChart(
     const y = (v: number) => lerp(plotB, TOP, invLerp(lo, hi, v));
     const x = xAxis(pts.length);
 
-    for (const v of ticks(lo, hi, PRICE_TICKS)) {
+    // Tick labels have only the decimals their step needs ("¥4,000", not "¥4,000.00"), so they fit in LEFT.
+    const levels = ticks(lo, hi, PRICE_TICKS);
+    const step = levels.length > 1 ? levels[1] - levels[0] : 1;
+    const digits = Math.min(4, (String(Number(step.toFixed(10))).split(".")[1] ?? "").length);
+    for (const v of levels) {
         const ty = y(v);
         if (ty < TOP || ty > plotB) continue;
         root.append(
             svg("line", { class: "grid", x1: LEFT, y1: ty, x2: W - RIGHT, y2: ty }),
-            svg("text", { class: "axis", x: LEFT - 8, y: ty + 4, "text-anchor": "end" }, opts.label(v))
+            svg("text", { class: "axis", x: LEFT - 8, y: ty + 4, "text-anchor": "end" }, opts.label(v, digits))
         );
     }
 

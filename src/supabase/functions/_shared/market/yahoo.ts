@@ -2,8 +2,9 @@
 // don't cover reuse, so this is for personal use.
 //   chart:   v8/finance/chart, no session needed.
 //   stats:   v10/finance/quoteSummary, which needs a session cookie and a matching "crumb".
+//   search:  v1/finance/search, no session needed.
 
-import type { InstrumentRef, MarketProvider, Quote, Range, Series, Stats } from "./types.ts";
+import type { Found, FoundKind, InstrumentRef, MarketProvider, Quote, Range, Series, Stats } from "./types.ts";
 
 const CHART = "https://query1.finance.yahoo.com/v8/finance/chart/";
 
@@ -12,6 +13,8 @@ const SUMMARY = "https://query2.finance.yahoo.com/v10/finance/quoteSummary/";
 const CRUMB = "https://query2.finance.yahoo.com/v1/test/getcrumb";
 
 const COOKIE_PAGE = "https://fc.yahoo.com";
+
+const SEARCH = "https://query2.finance.yahoo.com/v1/finance/search";
 
 const UA = { "user-agent": "Mozilla/5.0 (compatible; TradeLens/0.1)" };
 
@@ -26,6 +29,18 @@ const INTERVAL: Record<Range, string> = {
     "1y": "1d",
     "5y": "1wk",
     max: "1mo",
+};
+
+// Yahoo's quoteType; anything else (news, options chains, ...) is skipped.
+const KINDS: Record<string, FoundKind> = {
+    EQUITY: "stock",
+    ETF: "etf",
+    INDEX: "index",
+    MUTUALFUND: "fund",
+    CURRENCY: "currency",
+    CRYPTOCURRENCY: "crypto",
+    FUTURE: "future",
+    OPTION: "option",
 };
 
 let session: { cookie: string; crumb: string; at: number } | null = null;
@@ -110,6 +125,25 @@ export const yahoo: MarketProvider = {
             sharesOutstanding: raw(ks.sharesOutstanding),
             employees: num(obj(r.assetProfile).fullTimeEmployees),
         };
+    },
+
+    async search(query: string): Promise<Found[]> {
+        const url = `${SEARCH}?q=${encodeURIComponent(query)}&quotesCount=10&newsCount=0&listsCount=0`;
+        const res = await fetch(url, { headers: UA });
+        if (!res.ok) {
+            await res.body?.cancel();
+            console.warn(`yahoo search: HTTP ${res.status}`);
+            return [];
+        }
+        return arr(obj(await res.json()).quotes).flatMap((v) => {
+            const q = obj(v);
+            const symbol = str(q.symbol);
+            const kind = KINDS[str(q.quoteType) ?? ""];
+            // SYMBOL also keeps the row inside trade_lens.instrument's uppercase, 40-character symbol check.
+            if (!symbol || !kind || !SYMBOL.test(symbol)) return [];
+            const name = (str(q.longname) ?? str(q.shortname) ?? symbol).slice(0, 200);
+            return [{ symbol, name, exchange: (str(q.exchange) ?? "").toUpperCase().slice(0, 20), kind }];
+        });
     },
 };
 

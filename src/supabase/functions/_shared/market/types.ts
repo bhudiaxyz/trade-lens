@@ -4,6 +4,8 @@
 // Limits both sides rely on: the function refuses larger batches, and caches (as does the browser) for this long.
 export const MAX_INSTRUMENTS = 50;
 
+export const SEARCH_MAX = 50; // characters in a search query
+
 export const QUOTE_TTL_MS = 60_000;
 
 export type Range = "1d" | "5d" | "1mo" | "6mo" | "ytd" | "1y" | "5y" | "max";
@@ -53,6 +55,17 @@ export interface Stats {
     employees: number | null;
 }
 
+// The kinds a provider's search can return; a subset of trade_lens.instrument.kind.
+export type FoundKind = "stock" | "etf" | "index" | "fund" | "currency" | "crypto" | "future" | "option";
+
+// A search hit from the provider, ready to become a trade_lens.instrument row.
+export interface Found {
+    symbol: string; // the provider's own, e.g. 7203.T; uppercase
+    name: string;
+    exchange: string; // the provider's venue code, uppercase
+    kind: FoundKind;
+}
+
 export interface MarketProvider {
     readonly id: string;
     // The provider's symbol for an instrument, or null if it can't price it. The result goes into the provider's
@@ -60,12 +73,14 @@ export interface MarketProvider {
     resolve(ref: InstrumentRef): string | null;
     chart(symbol: string, range: Range): Promise<{ quote: Quote; series: Series } | null>;
     stats(symbol: string): Promise<Stats | null>;
+    search(query: string): Promise<Found[]>;
 }
 
 // Requests and responses of the `market` function.
 export type MarketRequest =
     | { instruments: InstrumentRef[]; range?: Range; provider?: string } // watchlist rows: quote and series each (1d unless range)
-    | { instrument: InstrumentRef; range?: Range; provider?: string };
+    | { instrument: InstrumentRef; range?: Range; provider?: string }
+    | { search: string; provider?: string }; // instruments the catalogue lacks
 
 // instrument panel
 
@@ -77,6 +92,10 @@ export interface DetailResponse {
     quote: Quote; // today's
     series: Series; // for the requested range
     stats: Stats | null;
+}
+
+export interface SearchResponse {
+    results: Found[];
 }
 
 export const RANGES: readonly Range[] = ["1d", "5d", "1mo", "6mo", "ytd", "1y", "5y", "max"];

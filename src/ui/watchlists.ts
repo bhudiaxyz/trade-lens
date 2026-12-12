@@ -1,12 +1,16 @@
-// The signed-in view: the user's watchlists down the side, the selected one's instruments as quote rows with a
-// catalogue search to add to it, and the instrument panel for the selected row. Every change re-reads the
-// watchlists from the database. The URL carries the open list and instrument (url.ts).
+// The signed-in view: the user's watchlists and the curated market lists down the side, the selected one's
+// instruments as quote rows (with a search to add to one of the user's own: the catalogue, then the market provider
+// for what it lacks), and the instrument panel for
+// the selected row. Every change re-reads the watchlists from the database. The URL carries the open list and
+// instrument (url.ts).
 
 import type { Client } from "../data/supabase";
 import {
     addToWatchlist,
+    catalogueFound,
     createWatchlist,
     deleteWatchlist,
+    listCatalogueWatchlists,
     listWatchlists,
     removeFromWatchlist,
     renameWatchlist,
@@ -15,17 +19,17 @@ import {
     type Watchlist,
     WATCHLIST_NAME_MAX,
 } from "../data/watchlists";
-import { QUOTE_TTL_MS } from "../data/market";
+import { type Found, QUOTE_TTL_MS, searchMarket } from "../data/market";
 import { ask } from "./dialog";
 import { el, errorText } from "./dom";
 import { renderInstrument } from "./instrument";
 import { quoteRows, type QuoteRows } from "./quote-rows";
-import { placeInUrl, writePlace } from "./url";
+import { listKey, placeInUrl, writePlace } from "./url";
 
 export function mountWatchlists(root: HTMLElement, db: Client): void {
-    let lists: Watchlist[] = [];
-    let selectedId: number | null = null;
-    let results: Summary[] = [];
+    let lists: Watchlist[] = []; // the user's own, then the curated ones
+    let selectedKey: string | null = null; // listKey()
+    let results: (Summary | Found)[] = []; // a Found is the market provider's, not yet in the catalogue
     let selectedInstrumentId: number | null = null;
     let rows: QuoteRows | null = null;
     let releasePanel: (() => void) | null = null;
@@ -47,7 +51,7 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
         } else if (!document.hidden) void rows?.fill();
     }, QUOTE_TTL_MS);
 
-    const selected = () => lists.find((list) => list.id === selectedId) ?? null;
+    const selected = () => lists.find((list) => listKey(list) === selectedKey) ?? null;
 
     // The URL follows the selection (url.ts): `push` for the user's own moves, replace for corrections.
     const writeUrl = (push: boolean): void => {
@@ -58,8 +62,8 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
     // Shows what the URL names: on start-up, and on Back and Forward.
     function readUrl(): void {
         const { list, item } = placeInUrl(lists);
-        if (list && list.id !== selectedId) {
-            selectedId = list.id;
+        if (list && listKey(list) !== selectedKey) {
+            selectedKey = listKey(list);
             results = [];
             closeInstrument();
             renderNav();
@@ -71,9 +75,14 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
     }
     addEventListener("popstate", readUrl, { signal: alive.signal });
 
+    // The curated lists are extras: if they can't be read, the user's own still show.
     async function load(): Promise<void> {
-        lists = await listWatchlists(db);
-        if (!selected()) selectedId = lists[0]?.id ?? null;
+        const [own, curated] = await Promise.all([
+            listWatchlists(db),
+            listCatalogueWatchlists(db).catch(() => [] as Watchlist[]),
+        ]);
+        lists = [...own, ...curated];
+        if (!selected()) selectedKey = lists[0] ? listKey(lists[0]) : null;
     }
 
     // Runs a change, re-reads and re-renders; on failure reports it and leaves the view as it was.
@@ -91,10 +100,10 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
     function renderNav(): void {
         // Re-rendering drops focus; put it back on the selected list if it was in here.
         const hadFocus = nav.contains(document.activeElement);
-        const items = lists.map((list) => {
+        const pickFor = (list: Watchlist) => {
             const pick = el(
                 "button",
-                { type: "button", class: "list-pick", "data-id": String(list.id) },
+                { type: "button", class: "list-pick", "data-id": listKey(list) },
                 el("span", {}, list.name),
                 el(
                     "span",
@@ -102,9 +111,9 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
                     String(list.items.length)
                 )
             );
-            if (list.id === selectedId) pick.setAttribute("aria-current", "true");
+            if (listKey(list) === selectedKey) pick.setAttribute("aria-current", "true");
             pick.addEventListener("click", () => {
-                selectedId = list.id;
+                selectedKey = listKey(list);
                 results = [];
                 closeInstrument();
                 renderNav();
@@ -112,7 +121,9 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
                 writeUrl(true);
             });
             return el("li", {}, pick);
-        });
+        };
+        const own = lists.filter((list) => !list.slug).map(pickFor);
+        const curated = lists.filter((list) => list.slug).map(pickFor);
 
         const name = el("input", {
             id: "new-watchlist",
@@ -134,7 +145,8 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
             void change(
                 () => createWatchlist(db, wanted),
                 () => {
-                    selectedId = lists.find((list) => list.name === wanted)?.id ?? selectedId;
+                    const made = lists.find((list) => !list.slug && list.name === wanted);
+                    if (made) selectedKey = listKey(made);
                     renderNav();
                     renderView();
                     writeUrl(true);
@@ -142,8 +154,18 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
             );
         });
 
-        nav.replaceChildren(el("h2", {}, "Watchlists"), el("ul", {}, ...items), create);
-        if (hadFocus) nav.querySelector<HTMLButtonElement>(`[data-id="${selectedId}"]`)?.focus();
+        nav.replaceChildren(
+            el("h2", { id: "own-lists" }, "Watchlists"),
+            el("ul", { "aria-labelledby": "own-lists" }, ...own),
+            ...(curated.length
+                ? [
+                      el("h2", { id: "market-lists" }, "Market lists"),
+                      el("ul", { "aria-labelledby": "market-lists" }, ...curated),
+                  ]
+                : []),
+            create
+        );
+        if (hadFocus) nav.querySelector<HTMLButtonElement>(`[data-id="${CSS.escape(selectedKey ?? "")}"]`)?.focus();
     }
 
     function renderView(): void {
@@ -154,6 +176,18 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
                 el("p", { class: "empty" }, "Create a watchlist to start following instruments."),
                 status
             );
+            return;
+        }
+
+        // A curated list is read only: no rename, delete, search or remove.
+        if (list.slug) {
+            const table = el("div", { class: "table-wrap" });
+            view.replaceChildren(
+                el("div", { class: "list-head" }, el("h2", { id: "list-title", tabindex: "-1" }, list.name)),
+                status,
+                table
+            );
+            renderTable(table, list);
             return;
         }
 
@@ -212,15 +246,34 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
             query,
             el("button", { type: "submit" }, "Search")
         );
-        search.addEventListener("submit", async (event) => {
-            event.preventDefault();
+        let searches = 0; // only the latest search's results are shown
+        let typing = 0;
+        const runSearch = async (): Promise<void> => {
+            const q = query.value.trim();
+            const mine = ++searches;
+            const current = () => mine === searches && found.isConnected;
             try {
-                results = await searchInstruments(db, query.value);
-                status.textContent = results.length ? "" : `Nothing in the catalogue matches "${query.value.trim()}".`;
+                let hits: (Summary | Found)[] = q ? await searchInstruments(db, q) : [];
+                if (q && !hits.length && current()) {
+                    status.textContent = `Searching Yahoo Finance for "${q}"…`;
+                    hits = await searchMarket(db, q);
+                }
+                if (!current()) return;
+                results = hits;
+                status.textContent = !q || hits.length ? "" : `Nothing matches "${q}".`;
                 renderResults(found, list.id);
             } catch (error) {
-                status.textContent = errorText(error);
+                if (current()) status.textContent = errorText(error);
             }
+        };
+        query.addEventListener("input", () => {
+            clearTimeout(typing);
+            typing = window.setTimeout(runSearch, 250);
+        });
+        search.addEventListener("submit", (event) => {
+            event.preventDefault();
+            clearTimeout(typing);
+            void runSearch();
         });
 
         const table = el("div", { class: "table-wrap" });
@@ -241,30 +294,36 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
     }
 
     function renderResults(found: HTMLUListElement, listId: number): void {
-        const list = lists.find((l) => l.id === listId);
+        const list = lists.find((l) => !l.slug && l.id === listId);
         if (!list) return;
         const have = new Set(list.items.map((item) => item.id));
+        // A Found has no id yet; it's already listed if a row has its symbol, as either form.
+        const listed = (r: Summary | Found) =>
+            "id" in r ? have.has(r.id) : list.items.some((i) => i.symbol === r.symbol || i.symbol_alt === r.symbol);
         found.replaceChildren(
             ...results.map((instrument) => {
                 const add = el("button", { type: "button", class: "primary small" }, "Add");
-                if (have.has(instrument.id)) {
+                if (listed(instrument)) {
                     add.textContent = "Added";
                     add.disabled = true;
                 }
-                add.addEventListener(
-                    "click",
-                    () =>
-                        void change(
-                            () => addToWatchlist(db, listId, instrument.id),
-                            () => {
-                                const table = view.querySelector<HTMLDivElement>(".table-wrap");
-                                const now = selected();
-                                if (table && now) renderTable(table, now);
-                                renderResults(found, listId);
-                                status.textContent = `Added ${instrument.symbol} to ${list.name}.`;
-                            }
-                        )
-                );
+                add.addEventListener("click", () => {
+                    add.disabled = true; // until the list re-renders; a second click would add it twice
+                    void change(
+                        async () => {
+                            const row = "id" in instrument ? instrument : await catalogueFound(db, instrument);
+                            results = results.map((r) => (r === instrument ? row : r));
+                            await addToWatchlist(db, listId, row.id);
+                        },
+                        () => {
+                            const table = view.querySelector<HTMLDivElement>(".table-wrap");
+                            const now = selected();
+                            if (table && now) renderTable(table, now);
+                            renderResults(found, listId);
+                            status.textContent = `Added ${instrument.symbol} to ${list.name}.`;
+                        }
+                    ).finally(() => (add.disabled = false)); // a success has replaced this button by now
+                });
                 return el(
                     "li",
                     {},
@@ -283,17 +342,19 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
                 openInstrument(list, item);
                 writeUrl(true);
             },
-            remove: (item) =>
-                void change(
-                    () => removeFromWatchlist(db, list.id, item.id),
-                    () => {
-                        if (selectedInstrumentId === item.id) closeInstrument();
-                        renderView();
-                        writeUrl(false);
-                        view.querySelector<HTMLElement>("#list-title")?.focus();
-                        status.textContent = `Removed ${item.symbol} from ${list.name}.`;
-                    }
-                ),
+            remove: list.slug
+                ? undefined
+                : (item) =>
+                      void change(
+                          () => removeFromWatchlist(db, list.id, item.id),
+                          () => {
+                              if (selectedInstrumentId === item.id) closeInstrument();
+                              renderView();
+                              writeUrl(false);
+                              view.querySelector<HTMLElement>("#list-title")?.focus();
+                              status.textContent = `Removed ${item.symbol} from ${list.name}.`;
+                          }
+                      ),
             error: (message) => (status.textContent = message),
         });
         rows.select(selectedInstrumentId);
@@ -329,7 +390,8 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
         } catch (error) {
             status.textContent = errorText(error);
         }
-        selectedId = placeInUrl(lists).list?.id ?? null;
+        const named = placeInUrl(lists).list;
+        selectedKey = named ? listKey(named) : null;
         renderNav();
         renderView();
         readUrl();

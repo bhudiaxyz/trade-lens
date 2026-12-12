@@ -1,7 +1,8 @@
 // The instrument panel: name and venue, today's price and move, a price chart over a chosen range with studies and
-// an optional benchmark, the price history and a grid of key stats. Data comes from the market function (src/data/market.ts); fields a source
-// doesn't have are left out.
+// an optional benchmark, the price history and a grid of key stats. Data comes from the market function
+// (src/data/market.ts); fields a source doesn't have are left out.
 
+import { clamp } from "../core/math";
 import type { Client } from "../data/supabase";
 import { listIndices, type InstrumentSummary } from "../data/watchlists";
 import { getDetail, QUOTE_TTL_MS, type DetailResponse, type Range } from "../data/market";
@@ -33,6 +34,145 @@ function toggles<T>(
     const sync = () => buttons.forEach((b, i) => b.setAttribute("aria-pressed", String(isOn(items[i][0]))));
     sync();
     return { group: el("div", { class: "ranges", role: "group", "aria-label": label }, ...buttons), sync };
+}
+
+// One choice from a list, as a quiet button like Rename that opens the list in the app's own styling (a native
+// <select> opens a list the browser draws, which no stylesheet reaches), with a box at the top that narrows it as
+// you type. Typing on the button opens it with those letters. The box and list follow the ARIA combobox pattern;
+// the arrow keys move through the matches and Enter picks one. A popover, so the browser closes it on Escape and on
+// a click outside, and draws it above the chart; it's placed under the button as it opens and closes if the page
+// scrolls. `signal` ends its window listeners.
+function choiceMenu(
+    id: string,
+    signal: AbortSignal,
+    onPick: (value: string) => void
+): { button: HTMLButtonElement; pop: HTMLElement; setChoices: (choices: [string, string][], value: string) => void } {
+    const GAP = 4; // px between the button and the list
+    let choices: [string, string][] = [];
+    let value = "";
+    let visible: number[] = []; // indexes into choices that match the search
+    let active = 0; // index into visible
+    const shown = el("span", { class: "choice" });
+    const button = el(
+        "button",
+        {
+            type: "button",
+            class: "quiet choice-button",
+            id,
+            "aria-haspopup": "listbox",
+            "aria-expanded": "false",
+            "aria-controls": `${id}-pop`,
+            "aria-labelledby": `${id}-label ${id}`,
+        },
+        shown,
+        el("span", { class: "chevron", "aria-hidden": "true" }, "▾")
+    );
+    // type=text, not search: Escape in a search box clears it rather than closing the list.
+    const query = el("input", {
+        type: "text",
+        role: "combobox",
+        "aria-autocomplete": "list",
+        "aria-expanded": "true",
+        "aria-controls": `${id}-list`,
+        "aria-labelledby": `${id}-label`,
+        autocomplete: "off",
+        spellcheck: "false",
+        placeholder: "Search",
+    });
+    const list = el("ul", { id: `${id}-list`, role: "listbox", "aria-labelledby": `${id}-label` });
+    const pop = el("div", { class: "choice-pop", id: `${id}-pop`, popover: "" }, query, list);
+    button.popoverTargetElement = pop;
+
+    function move(i: number): void {
+        active = clamp(i, 0, visible.length - 1);
+        const options = [...list.querySelectorAll<HTMLElement>("[role=option]")];
+        options.forEach((o, n) => o.classList.toggle("active", n === active));
+        if (options[active]) query.setAttribute("aria-activedescendant", options[active].id);
+        else query.removeAttribute("aria-activedescendant");
+        options[active]?.scrollIntoView({ block: "nearest" });
+    }
+    function filter(): void {
+        const q = query.value.trim().toLowerCase();
+        visible = choices.flatMap(([, text], i) => (text.toLowerCase().includes(q) ? [i] : []));
+        list.replaceChildren(
+            ...visible.map((i) => {
+                const [v, text] = choices[i];
+                const option = el(
+                    "li",
+                    { id: `${id}-${i}`, role: "option", "aria-selected": String(v === value) },
+                    text
+                );
+                option.addEventListener("click", () => pick(i));
+                return option;
+            })
+        );
+        if (!visible.length) list.append(el("li", { class: "none", role: "presentation" }, "No matches"));
+        move(q ? 0 : Math.max(0, visible.indexOf(choices.findIndex(([v]) => v === value))));
+    }
+    function pick(i: number | undefined): void {
+        pop.hidePopover();
+        const next = i === undefined ? undefined : choices[i]?.[0];
+        if (next === undefined || next === value) return;
+        value = next;
+        shown.textContent = choices[i ?? 0][1];
+        onPick(value);
+    }
+
+    pop.addEventListener("toggle", (event) => {
+        const open = (event as ToggleEvent).newState === "open";
+        button.setAttribute("aria-expanded", String(open));
+        if (!open) {
+            query.value = ""; // each opening starts with the whole list
+            if (document.activeElement === document.body) button.focus(); // closed by a click on nothing focusable
+            return;
+        }
+        filter();
+        const r = button.getBoundingClientRect();
+        pop.style.minWidth = `${r.width}px`;
+        // Under the button, or over it when there's more room above; kept inside the window sideways.
+        const roomBelow = innerHeight - r.bottom;
+        pop.style.top = roomBelow >= r.top || roomBelow >= pop.offsetHeight + GAP ? `${r.bottom + GAP}px` : "";
+        pop.style.bottom = pop.style.top ? "" : `${innerHeight - r.top + GAP}px`;
+        pop.style.left = `${clamp(r.left, GAP, innerWidth - pop.offsetWidth - GAP)}px`;
+        query.focus();
+    });
+    query.addEventListener("input", filter);
+    query.addEventListener("keydown", (event) => {
+        if (event.key === "Tab") return pop.hidePopover(); // focus goes back to the button, then on as usual
+        if (event.key === "ArrowDown") move(active + 1);
+        else if (event.key === "ArrowUp") move(active - 1);
+        else if (event.key === "Enter") pick(visible[active]);
+        else return;
+        event.preventDefault();
+    });
+    button.addEventListener("keydown", (event) => {
+        const letter = event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey;
+        if (!letter && event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        event.preventDefault();
+        // A click opens the list through popovertarget, and its toggle event (which moves focus) comes a moment
+        // later, so letters typed straight after a click still land here: add them to the search rather than lose them.
+        if (!pop.matches(":popover-open")) pop.showPopover();
+        if (letter) {
+            query.value += event.key;
+            filter();
+        }
+        query.focus();
+    });
+    const close = (event: Event) => {
+        if (event.target !== list && pop.matches(":popover-open")) pop.hidePopover();
+    };
+    addEventListener("scroll", close, { capture: true, passive: true, signal });
+    addEventListener("resize", close, { signal });
+
+    return {
+        button,
+        pop,
+        setChoices: (next, chosen) => {
+            choices = next;
+            value = chosen;
+            shown.textContent = choices.find(([v]) => v === value)?.[1] ?? "";
+        },
+    };
 }
 
 // Renders the panel into `panel`; returns a function that releases what it holds (call it when the panel closes or
@@ -93,30 +233,32 @@ export function renderInstrument(
     studyToggles.group.classList.add("studies");
 
     // Compare with an index: the catalogue's, less this one; the choice carries over to the next chart.
-    const picker = el("select", { id: "compare-with" }, el("option", { value: "" }, "None"));
+    const NONE: [string, string] = ["", "None"];
     let indices: InstrumentSummary[] = [];
-    picker.addEventListener("change", () => {
-        compare = indices.find((i) => String(i.id) === picker.value) ?? null;
+    const picker = choiceMenu("compare-with", lifetime.signal, (value) => {
+        compare = indices.find((i) => String(i.id) === value) ?? null;
         saveCompare(compare?.id ?? null);
         void loadCompare();
     });
+    picker.setChoices([NONE], "");
     listIndices(db)
         .then((list) => {
             if (lifetime.signal.aborted) return;
             indices = list.filter((i) => i.id !== instrument.id);
-            picker.append(...indices.map((i) => el("option", { value: String(i.id) }, `${i.name} (${i.symbol})`)));
             compare = indices.find((i) => i.id === savedCompare()) ?? null;
-            if (compare) {
-                picker.value = String(compare.id);
-                void loadCompare();
-            }
+            picker.setChoices(
+                [NONE, ...indices.map((i): [string, string] => [String(i.id), `${i.name} (${i.symbol})`])],
+                compare ? String(compare.id) : ""
+            );
+            if (compare) void loadCompare();
         })
         .catch(() => {}); // no list, no comparison; the chart is unaffected
     const compareRow = el(
         "div",
         { class: "compare-row" },
-        el("label", { for: "compare-with" }, "Compare with"),
-        picker
+        el("span", { id: "compare-with-label", class: "label" }, "Compare with"),
+        picker.button,
+        picker.pop
     );
 
     // New defaults in Settings apply to the open chart at once; History isn't a default, so it stays as it is.
@@ -182,7 +324,8 @@ export function renderInstrument(
         redraw();
     }
 
-    const money = (d: DetailResponse) => (v: number | null | undefined) => price(v, d.quote.currency, instrument.kind);
+    const money = (d: DetailResponse) => (v: number | null | undefined, digits?: number) =>
+        price(v, d.quote.currency, instrument.kind, digits);
 
     function renderQuote(d: DetailResponse): void {
         const q = d.quote;
@@ -221,7 +364,7 @@ export function renderInstrument(
                 previousClose: d.quote.previousClose,
                 dir,
                 timeZone: d.quote.timezone,
-                label: (v) => money(d)(v),
+                label: (v, digits) => money(d)(v, digits),
                 studies,
                 compare:
                     compare && bench && bench.range === shown

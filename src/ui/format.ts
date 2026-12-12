@@ -24,10 +24,10 @@ export function venue(i: { symbol: string; exchange: string }): string {
     return i.exchange ? `${i.symbol}:${i.exchange}` : i.symbol;
 }
 
-export function price(value: number | null | undefined, currency: string | null, kind: string): string {
+export function price(value: number | null | undefined, currency: string | null, kind: string, digits = 2): string {
     if (value == null) return "—";
     const code = currencyLabel(currency, kind);
-    return `${SYMBOLS[code] ?? code}${fixed(value)}`;
+    return `${SYMBOLS[code] ?? code}${fixed(value, digits)}`;
 }
 
 export function change(value: number, digits = 2): string {

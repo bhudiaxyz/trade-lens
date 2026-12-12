@@ -6,42 +6,123 @@
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type InstrumentKind =
-    "stock" | "index" | "etf" | "fund" | "bond" | "currency" | "crypto" | "commodity" | "future" | "option";
+    | "stock"
+    | "index"
+    | "etf"
+    | "fund"
+    | "bond"
+    | "currency"
+    | "crypto"
+    | "commodity"
+    | "future"
+    | "option"
+    | "warrant"
+    | "right"
+    | "certificate"
+    | "depositary_receipt"
+    | "structured_product"
+    | "spread_bet";
+
+export type AssetClass =
+    | "equity"
+    | "fixed_income"
+    | "foreign_exchange"
+    | "digital_asset"
+    | "commodity"
+    | "derivative"
+    | "index"
+    | "multi_asset"
+    | "volatility"
+    | "other";
+
+export type TradingStatus = "active" | "inactive" | "suspended" | "delisted" | "expired" | "prelaunch" | "unknown";
+
+export type CatalogueCategory =
+    | "indices"
+    | "equities"
+    | "etfs"
+    | "fixed_income"
+    | "commodities"
+    | "crypto"
+    | "foreign_exchange"
+    | "derivatives"
+    | "markets"
+    | "other";
+
+// The instrument columns beyond the identity ones, all optional on insert. NUMERIC columns arrive as numbers.
+type InstrumentDetail = {
+    exchange_mic: string | null;
+    asset_class: AssetClass | null;
+    subtype: string | null;
+    description: string | null;
+    issuer: string | null;
+    website: string | null;
+    isin: string | null;
+    figi: string | null;
+    composite_figi: string | null;
+    cusip: string | null;
+    sedol: string | null;
+    lei: string | null;
+    currency: string | null;
+    country: string | null;
+    trading_currency: string | null;
+    base_currency: string | null;
+    quote_currency: string | null;
+    listing_country: string | null;
+    timezone: string | null;
+    sector: string | null;
+    industry: string | null;
+    trading_status: TradingStatus;
+    is_active: boolean;
+    is_tradable: boolean;
+    underlying_instrument_id: number | null;
+    expiry_date: string | null;
+    maturity_date: string | null;
+    first_notice_date: string | null;
+    last_trade_date: string | null;
+    strike_price: number | null;
+    option_right: "call" | "put" | null;
+    exercise_style: "american" | "european" | "bermudan" | "asian" | "other" | null;
+    settlement_type: "cash" | "physical" | "crypto" | "net_cash" | "other" | null;
+    contract_multiplier: number | null;
+    contract_size: number | null;
+    tick_size: number | null;
+    lot_size: number | null;
+    coupon_rate: number | null;
+    details: Json;
+};
 
 export type Database = {
     trade_lens: {
         Tables: {
             instrument: {
-                Row: {
+                Row: InstrumentDetail & {
                     id: number;
                     symbol: string;
                     symbol_alt: string | null;
                     exchange: string;
                     kind: InstrumentKind;
                     name: string;
-                    isin: string | null;
-                    currency: string | null;
-                    country: string | null;
-                    sector: string | null;
-                    industry: string | null;
-                    details: Json;
                     created_at: string;
+                    updated_at: string;
                 };
-                Insert: {
+                Insert: Partial<InstrumentDetail> & {
                     symbol: string;
                     symbol_alt?: string | null;
                     exchange?: string;
                     kind: InstrumentKind;
                     name?: string;
-                    isin?: string | null;
-                    currency?: string | null;
-                    country?: string | null;
-                    sector?: string | null;
-                    industry?: string | null;
-                    details?: Json;
                 };
                 Update: Record<string, never>; // signed-in users can't update the catalogue
-                Relationships: [];
+                Relationships: [
+                    {
+                        foreignKeyName: "instrument_underlying_instrument_id_fkey";
+                        columns: ["underlying_instrument_id"];
+                        isOneToOne: false;
+                        referencedRelation: "instrument";
+                        referencedColumns: ["id"];
+                    },
+                ];
             };
             watchlist: {
                 Row: { id: number; user_id: string; name: string; created_at: string };
@@ -107,6 +188,44 @@ export type Database = {
                         isOneToOne: false;
                         referencedRelation: "user_profile";
                         referencedColumns: ["user_id"];
+                    },
+                ];
+            };
+            // Curated lists for everyone, maintained by the service role; signed-in users only read the active ones.
+            catalogue_watchlist: {
+                Row: {
+                    id: number;
+                    slug: string;
+                    name: string;
+                    category: CatalogueCategory;
+                    description: string;
+                    sort_order: number;
+                    is_active: boolean;
+                    created_at: string;
+                    updated_at: string;
+                };
+                Insert: Record<string, never>;
+                Update: Record<string, never>;
+                Relationships: [];
+            };
+            catalogue_watchlist_item: {
+                Row: { catalogue_watchlist_id: number; instrument_id: number; sort_order: number; added_at: string };
+                Insert: Record<string, never>;
+                Update: Record<string, never>;
+                Relationships: [
+                    {
+                        foreignKeyName: "catalogue_watchlist_item_catalogue_watchlist_id_fkey";
+                        columns: ["catalogue_watchlist_id"];
+                        isOneToOne: false;
+                        referencedRelation: "catalogue_watchlist";
+                        referencedColumns: ["id"];
+                    },
+                    {
+                        foreignKeyName: "catalogue_watchlist_item_instrument_id_fkey";
+                        columns: ["instrument_id"];
+                        isOneToOne: false;
+                        referencedRelation: "instrument";
+                        referencedColumns: ["id"];
                     },
                 ];
             };

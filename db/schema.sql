@@ -3,13 +3,16 @@
 --
 -- instrument is shared reference data with no owner: every signed-in user reads all of it and may add instruments
 -- that are missing, but only the service role (SQL editor, data imports) corrects or deletes them.
+-- catalogue_watchlist and catalogue_watchlist_item are curated lists for everyone (db/seed.sql): signed-in users read
+-- the active ones; only the service role writes them.
 -- user_profile, user_preference, watchlist and watchlist_item belong to the signed-in user (auth.uid()), and
 -- row-level security limits reads and writes to their own rows. The browser ships the public anon key, so these
 -- grants and policies are the only thing between it and the data: here anon gets nothing (db/supabase-anon.sql then
--- opens instrument, and only instrument, to reads).
+-- opens instrument and the active catalogue watchlists, and only those, to reads).
 --
 -- Run in the Supabase SQL editor. Re-runnable. Then add trade_lens under Project Settings > Data API >
--- Exposed schemas, or the REST API answers 406.
+-- Exposed schemas, or the REST API answers 406. For a database made with an earlier version, run db/migration.sql
+-- first: CREATE TABLE IF NOT EXISTS leaves existing tables as they are, so their new columns come from there.
 --
 -- A user follows an instrument by putting it in a watchlist; removing it deletes only the watchlist_item row.
 -- Deleting a watchlist, or (service role) an instrument, cascades to its items. Deleting an account removes its
@@ -257,11 +260,12 @@ REVOKE ALL ON ALL TABLES IN SCHEMA trade_lens FROM anon;
 
 GRANT USAGE ON SCHEMA trade_lens TO authenticated;
 REVOKE ALL ON trade_lens.instrument, trade_lens.watchlist, trade_lens.watchlist_item, trade_lens.user_profile,
-    trade_lens.user_preference FROM authenticated;
+    trade_lens.user_preference, trade_lens.catalogue_watchlist, trade_lens.catalogue_watchlist_item FROM authenticated;
 
 GRANT SELECT, INSERT ON trade_lens.instrument TO authenticated;
 GRANT SELECT, INSERT, DELETE ON trade_lens.watchlist, trade_lens.watchlist_item TO authenticated;
 GRANT UPDATE (name) ON trade_lens.watchlist TO authenticated;  -- renaming is the only update
+GRANT SELECT ON trade_lens.catalogue_watchlist, trade_lens.catalogue_watchlist_item TO authenticated;  -- read only
 
 -- Users read and change their own name. INSERT covers a missing row (the app saves with an upsert); the row is
 -- deleted only with the account, and the timestamps are the database's own.

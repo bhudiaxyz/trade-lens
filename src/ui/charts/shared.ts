@@ -13,7 +13,7 @@ import { chartDate, type Direction } from "../format";
 // The price chart and the panes under it share a width and side margins, so their time axes line up.
 export const W = 800;
 
-export const LEFT = 58;
+export const LEFT = 64;
 // room for price labels
 export const RIGHT = 12;
 

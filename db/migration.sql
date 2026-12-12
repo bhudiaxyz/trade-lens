@@ -1,19 +1,10 @@
--- Trade Lens: a shared catalogue of instruments (stocks, indices, funds, ...), each user's profile (their name) and
--- preferences (theme, chart defaults), and their named watchlists of instruments. Supabase (PostgreSQL) only.
+-- Trade Lens: brings a database made with an earlier db/schema.sql up to date, in place, keeping every row: the
+-- instrument table's newer columns and constraints. db/schema.sql has the tables as a new database gets them;
+-- CREATE TABLE IF NOT EXISTS there leaves existing tables alone, so their changes are made here. The indexes and the
+-- updated_at trigger on the new columns come from schema.sql, which defines the trigger's function.
 --
--- instrument is shared reference data with no owner: every signed-in user reads all of it and may add instruments
--- that are missing, but only the service role (SQL editor, data imports) corrects or deletes them.
--- user_profile, user_preference, watchlist and watchlist_item belong to the signed-in user (auth.uid()), and
--- row-level security limits reads and writes to their own rows. The browser ships the public anon key, so these
--- grants and policies are the only thing between it and the data: here anon gets nothing (db/supabase-anon.sql then
--- opens instrument, and only instrument, to reads).
---
--- Run in the Supabase SQL editor. Re-runnable. Then add trade_lens under Project Settings > Data API >
--- Exposed schemas, or the REST API answers 406.
---
--- A user follows an instrument by putting it in a watchlist; removing it deletes only the watchlist_item row.
--- Deleting a watchlist, or (service role) an instrument, cascades to its items. Deleting an account removes its
--- profile, and with it the preferences and watchlists.
+-- Run in the Supabase SQL editor, before db/schema.sql (which then adds any new tables, grants and policies), then
+-- db/supabase-anon.sql. Re-runnable; on an up-to-date database it changes nothing.
 
 BEGIN;
 
@@ -57,8 +48,10 @@ ALTER TABLE trade_lens.instrument ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPT
 ALTER TABLE trade_lens.instrument DROP CONSTRAINT IF EXISTS instrument_symbol_check;
 ALTER TABLE trade_lens.instrument ADD CONSTRAINT instrument_symbol_check
     CHECK (symbol = upper(symbol) AND length(symbol) BETWEEN 1 AND 40);
-ALTER TABLE trade_lens.instrument DROP CONSTRAINT IF EXISTS instrument_symbol_alt_check;
-ALTER TABLE trade_lens.instrument ADD CONSTRAINT instrument_symbol_alt_check
+-- This CHECK names two columns, so Postgres called it instrument_check, in the earlier schema as in this one.
+ALTER TABLE trade_lens.instrument DROP CONSTRAINT IF EXISTS instrument_symbol_alt_check; -- an earlier migration.sql's
+ALTER TABLE trade_lens.instrument DROP CONSTRAINT IF EXISTS instrument_check;
+ALTER TABLE trade_lens.instrument ADD CONSTRAINT instrument_check
     CHECK (symbol_alt = upper(symbol_alt) AND length(symbol_alt) BETWEEN 1 AND 40 AND symbol_alt <> symbol);
 
 -- A single security can have multiple listings, and vendor tickers are not globally unique.
@@ -78,7 +71,7 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'instrument_asset_class_check'
                    AND conrelid = 'trade_lens.instrument'::regclass) THEN
         ALTER TABLE trade_lens.instrument ADD CONSTRAINT instrument_asset_class_check CHECK (
-            asset_class IS NULL OR asset_class IN ('equity', 'fixed_income', 'foreign_exchange', 'digital_asset',
+            asset_class IN ('equity', 'fixed_income', 'foreign_exchange', 'digital_asset',
                 'commodity', 'derivative', 'index', 'multi_asset', 'volatility', 'other'));
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'instrument_trading_status_check'
@@ -89,22 +82,42 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'instrument_option_right_check'
                    AND conrelid = 'trade_lens.instrument'::regclass) THEN
         ALTER TABLE trade_lens.instrument ADD CONSTRAINT instrument_option_right_check CHECK (
-            option_right IS NULL OR option_right IN ('call', 'put'));
+            option_right IN ('call', 'put'));
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'instrument_exercise_style_check'
                    AND conrelid = 'trade_lens.instrument'::regclass) THEN
         ALTER TABLE trade_lens.instrument ADD CONSTRAINT instrument_exercise_style_check CHECK (
-            exercise_style IS NULL OR exercise_style IN ('american', 'european', 'bermudan', 'asian', 'other'));
+            exercise_style IN ('american', 'european', 'bermudan', 'asian', 'other'));
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'instrument_settlement_type_check'
                    AND conrelid = 'trade_lens.instrument'::regclass) THEN
         ALTER TABLE trade_lens.instrument ADD CONSTRAINT instrument_settlement_type_check CHECK (
-            settlement_type IS NULL OR settlement_type IN ('cash', 'physical', 'crypto', 'net_cash', 'other'));
+            settlement_type IN ('cash', 'physical', 'crypto', 'net_cash', 'other'));
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'instrument_exchange_mic_check'
                    AND conrelid = 'trade_lens.instrument'::regclass) THEN
         ALTER TABLE trade_lens.instrument ADD CONSTRAINT instrument_exchange_mic_check CHECK (
-            exchange_mic IS NULL OR exchange_mic ~ '^[A-Z0-9]{4}$');
+            exchange_mic ~ '^[A-Z0-9]{4}$');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'instrument_trading_currency_check'
+                   AND conrelid = 'trade_lens.instrument'::regclass) THEN
+        ALTER TABLE trade_lens.instrument ADD CONSTRAINT instrument_trading_currency_check CHECK (
+            trading_currency ~ '^[A-Z]{3}$');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'instrument_base_currency_check'
+                   AND conrelid = 'trade_lens.instrument'::regclass) THEN
+        ALTER TABLE trade_lens.instrument ADD CONSTRAINT instrument_base_currency_check CHECK (
+            base_currency ~ '^[A-Z]{3}$');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'instrument_quote_currency_check'
+                   AND conrelid = 'trade_lens.instrument'::regclass) THEN
+        ALTER TABLE trade_lens.instrument ADD CONSTRAINT instrument_quote_currency_check CHECK (
+            quote_currency ~ '^[A-Z]{3}$');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'instrument_listing_country_check'
+                   AND conrelid = 'trade_lens.instrument'::regclass) THEN
+        ALTER TABLE trade_lens.instrument ADD CONSTRAINT instrument_listing_country_check CHECK (
+            listing_country ~ '^[A-Z]{2}$');
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'instrument_strike_price_check'
                    AND conrelid = 'trade_lens.instrument'::regclass) THEN
@@ -137,19 +150,6 @@ BEGIN
             coupon_rate IS NULL OR coupon_rate >= 0);
     END IF;
 END $$;
-
-CREATE INDEX IF NOT EXISTS instrument_symbol_alt_idx ON trade_lens.instrument (symbol_alt) WHERE symbol_alt IS NOT NULL;
-CREATE INDEX IF NOT EXISTS instrument_isin_idx ON trade_lens.instrument (isin) WHERE isin IS NOT NULL;
-CREATE INDEX IF NOT EXISTS instrument_underlying_idx ON trade_lens.instrument (underlying_instrument_id);
-CREATE INDEX IF NOT EXISTS instrument_asset_class_kind_idx ON trade_lens.instrument (asset_class, kind);
-CREATE INDEX IF NOT EXISTS instrument_exchange_mic_symbol_idx ON trade_lens.instrument (exchange_mic, symbol);
-CREATE INDEX IF NOT EXISTS instrument_figi_idx ON trade_lens.instrument (figi) WHERE figi IS NOT NULL;
-CREATE INDEX IF NOT EXISTS instrument_composite_figi_idx ON trade_lens.instrument (composite_figi) WHERE composite_figi IS NOT NULL;
-CREATE INDEX IF NOT EXISTS instrument_active_idx ON trade_lens.instrument (is_active, is_tradable);
-
-DROP TRIGGER IF EXISTS instrument_updated_at ON trade_lens.instrument;
-CREATE TRIGGER instrument_updated_at BEFORE UPDATE ON trade_lens.instrument
-    FOR EACH ROW EXECUTE FUNCTION trade_lens.touch_updated_at();
 
 COMMIT;
 

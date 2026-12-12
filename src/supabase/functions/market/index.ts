@@ -4,6 +4,7 @@
 //
 // POST { instruments: InstrumentRef[], range?, provider? } -> QuotesResponse   (watchlist rows)
 // POST { instrument: InstrumentRef, range?, provider? }    -> DetailResponse   (instrument panel)
+// POST { search: string, provider? }                       -> SearchResponse   (instruments the catalogue lacks)
 //
 // Deploy: npx supabase functions deploy market. JWT verification stays on (the default), so only signed-in users
 // can call it; it isn't an open proxy.
@@ -18,6 +19,8 @@ import {
     type QuotesResponse,
     type Range,
     RANGES,
+    SEARCH_MAX,
+    type SearchResponse,
 } from "../_shared/market/types.ts";
 
 const CONCURRENCY = 8; // vendor requests at once
@@ -121,7 +124,14 @@ Deno.serve(async (req) => {
             return reply(200, body);
         }
 
-        return reply(400, { error: "Send { instruments } or { instrument, range }" });
+        if (typeof input.search === "string") {
+            const q = input.search.trim();
+            if (!q || q.length > SEARCH_MAX) return reply(400, { error: `Search for 1 to ${SEARCH_MAX} characters` });
+            const results = await cached(`${p.id}:search:${q.toLowerCase()}`, () => p.search(q));
+            return reply(200, { results } satisfies SearchResponse);
+        }
+
+        return reply(400, { error: "Send { instruments }, { instrument, range } or { search }" });
     } catch (error) {
         return reply(502, { error: `Market data unavailable: ${error instanceof Error ? error.message : error}` });
     }
