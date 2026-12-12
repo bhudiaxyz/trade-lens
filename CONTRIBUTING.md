@@ -88,6 +88,7 @@ src/
     quote-rows.ts         a watchlist's quote rows, and filling in their prices
     instrument.ts         instrument panel: quote, chart, range and study toggles, Compare with
     instrument-tables.ts  the panel's stats grid and history table
+    choice-menu.ts        a searchable popover list behind a button (Compare with)
     chart-options.ts      chart ranges and studies, and their labels
     charts/
       shared.ts           geometry (W, LEFT, RIGHT, TOP) and helpers shared by the charts
@@ -348,7 +349,7 @@ Charts are plain SVG built with `svg()` (`ui/charts/`). They're coloured by `--c
 - **Instrument panel.** `ui/instrument.ts`. Choosing a row opens the panel beside the rows, or in their place at 1180 px and under.
     - **Contents.** The panel shows the price and move, a chart with range buttons and study toggles, and the stats the source has. The History toggle adds a table of the range's bars, newest first: close, change and volume.
     - **Refresh.** An open panel refreshes its quote and chart every minute, quietly: the chart isn't dimmed, and a failed refresh leaves the last prices up.
-- **Compare with.** `choiceMenu()` in `ui/instrument.ts` is a button styled like **Rename** that opens a popover list, following the ARIA combobox and listbox pattern.
+- **Compare with.** `choiceMenu()` in `ui/choice-menu.ts` is a button styled like **Rename** that opens a popover list, following the ARIA combobox and listbox pattern.
     - **The popover.** The list is a native `popover`, so light dismiss and Escape come from the browser. It opens below the button, or above when there's more room, and closes on scroll or resize.
     - **Keyboard.** Typing a letter on the button opens the list and starts the search. Text in the search field filters the indices by symbol or name. ↑ and ↓ move the active option (`aria-activedescendant`), Enter picks it, and Tab closes the list.
     - **Saved choice.** The choice is saved as `chart-compare` and opens with the next chart.

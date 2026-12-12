@@ -26,6 +26,8 @@ import { renderInstrument } from "./instrument";
 import { quoteRows, type QuoteRows } from "./quote-rows";
 import { listKey, placeInUrl, writePlace } from "./url";
 
+const SEARCH_DELAY_MS = 250; // after the last key, before searching as you type
+
 export function mountWatchlists(root: HTMLElement, db: Client): void {
     let lists: Watchlist[] = []; // the user's own, then the curated ones
     let selectedKey: string | null = null; // listKey()
@@ -268,7 +270,7 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
         };
         query.addEventListener("input", () => {
             clearTimeout(typing);
-            typing = window.setTimeout(runSearch, 250);
+            typing = window.setTimeout(runSearch, SEARCH_DELAY_MS);
         });
         search.addEventListener("submit", (event) => {
             event.preventDefault();

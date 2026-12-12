@@ -3,7 +3,7 @@
 
 import type { Client } from "./supabase";
 
-import type { Instrument } from "./watchlists";
+import type { Database } from "./database.types";
 
 import {
     type DetailResponse,
@@ -27,7 +27,7 @@ export { QUOTE_TTL_MS };
 
 export type Priced = { quote: Quote; series: Series };
 
-type Ref = Pick<Instrument, "symbol" | "symbol_alt" | "exchange" | "kind">;
+type Ref = Pick<Database["trade_lens"]["Tables"]["instrument"]["Row"], "symbol" | "symbol_alt" | "exchange" | "kind">;
 
 // The quote and price series (today's, unless `range`) for each instrument, in the same order; null where the source
 // has nothing.
