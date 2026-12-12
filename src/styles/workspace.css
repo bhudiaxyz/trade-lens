@@ -211,6 +211,13 @@
     padding: 0;
 }
 
+/* Relative strength under the move: against the benchmark index over three months (quote-rows.ts). */
+.quote-row .rs {
+    color: var(--dir);
+    font-size: 0.78rem;
+    white-space: nowrap;
+}
+
 .ranges.sort-bar {
     padding: 0.5rem 0.75rem;
     border-top: 0;

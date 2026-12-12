@@ -237,9 +237,9 @@ export function settingsButton(db: Client, user: User): HTMLElement {
         el(
             "fieldset",
             {},
-            el("legend", {}, "Default indicators"),
+            el("legend", {}, "Default style and indicators"),
             el("div", { class: "choices studies" }, ...indicators),
-            el("p", { class: "hint" }, "The indicators a price chart opens with.")
+            el("p", { class: "hint" }, "How a price chart opens: candles or a line, linear or log scale, and its indicators.")
         ),
         el(
             "div",

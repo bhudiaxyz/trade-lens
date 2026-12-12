@@ -1,20 +1,24 @@
 // A watchlist's instruments as quote rows: symbol and name, today's sparkline, price and move, and a remove button
 // (none for a curated list, which is read only), under a bar that sorts them by the day's move.
 // The rows render at once; fill() puts the prices in when they arrive, and again on each refresh. The first fill
-// also tags rows with signals from the last few daily bars; later fills flash a price that moved.
+// also tags rows with signals from the last few daily bars, and gives each its relative strength against a benchmark
+// index; later fills flash a price that moved.
 
 import type { Client } from "../data/supabase";
-import { getQuotes, type Range } from "../data/market";
-import { isIntraday } from "../analysis/indicators";
-import { SIGNAL_CODES, signalLabel, signals } from "../analysis/signals";
+import { getQuotes, type Priced, type Range } from "../data/market";
+import { isIntraday, rebase } from "../analysis/indicators";
+import { type Signal, SIGNAL_CODES, signalLabel, signals } from "../analysis/signals";
 import type { InstrumentSummary, Watchlist } from "../data/watchlists";
-import { points } from "./charts/shared";
+import { type Point, points } from "./charts/shared";
 import { moveBadge, sparkline } from "./charts/sparkline";
 import { el, errorText, toggles } from "./dom";
 import { chartDate, direction, percent, price } from "./format";
 
-const SIGNAL_RANGE: Range = "6mo"; // daily bars, enough for SMA 50 and MACD to warm up
+export const SIGNAL_RANGE: Range = "6mo"; // daily bars, enough for SMA 50 and MACD to warm up
+
 const RECENT_BARS = 5; // a week of sessions
+
+const RS_BARS = 63; // about three months of sessions, for relative strength
 
 type Order = "list" | "gainers" | "losers";
 
@@ -38,10 +42,23 @@ type Slot = {
     last: HTMLElement;
     move: HTMLElement;
     tag: HTMLElement;
+    rs: HTMLElement;
     item: InstrumentSummary;
     price: number | null; // the last fill's
     change: number | null; // the day's move, as a fraction
 };
+
+// The daily bars and the signals in their last RECENT_BARS; none for intraday bars (from a function deployed before
+// ranges were accepted), which aren't what the tags and the screener describe.
+export function recentSignals(d: Priced | null): { pts: Point[]; recent: Signal[] } {
+    const pts = d ? points(d.series) : [];
+    if (pts.length < 2 || isIntraday(pts.map((p) => p.t))) return { pts, recent: [] };
+    const all = signals(
+        pts.map((p) => p.c),
+        pts.map((p) => p.v)
+    );
+    return { pts, recent: all.filter((s) => s.i >= pts.length - RECENT_BARS) };
+}
 
 export function quoteRows(
     db: Client,
@@ -50,6 +67,7 @@ export function quoteRows(
         open: (item: InstrumentSummary) => void;
         remove?: (item: InstrumentSummary) => void; // left out for a read-only list
         error: (message: string) => void;
+        benchmark?: InstrumentSummary | null; // the index for relative strength
     }
 ): QuoteRows {
     if (!list.items.length) {
@@ -69,6 +87,7 @@ export function quoteRows(
         const last = el("span", { class: "last" }, "…");
         const move = el("span", { class: "move flat" });
         const tag = el("span", { class: "signal-tag", hidden: "" });
+        const rs = el("span", { class: "rs", hidden: "" });
         const pick = el(
             "button",
             { type: "button", class: "pick", "data-id": String(item.id) },
@@ -79,10 +98,10 @@ export function quoteRows(
                 el("span", { class: "name" }, item.name)
             ),
             spark,
-            el("span", { class: "px" }, last, move)
+            el("span", { class: "px" }, last, move, rs)
         );
         pick.addEventListener("click", () => on.open(item));
-        return { pick, spark, last, move, tag, item, price: null, change: null };
+        return { pick, spark, last, move, tag, rs, item, price: null, change: null };
     });
 
     const rows = slots.map((slot) => {
@@ -125,26 +144,40 @@ export function quoteRows(
     );
     sorter.group.classList.add("sort-bar");
 
-    // Once per list: daily signals change once a day, so the minute refresh doesn't repeat this. Optional, so a
-    // failure leaves the rows untagged. A function deployed before ranges were accepted answers with intraday bars,
-    // which aren't what the tags describe, so those are skipped.
+    // Relative strength: the move over RS_BARS against the benchmark's over the same days, as a fraction (0.05 is
+    // 5% ahead of it).
+    function strength(pts: Point[], bench: Point[]): number | null {
+        const run = pts.slice(-RS_BARS - 1);
+        const { line } = rebase(
+            run.map((p) => p.t),
+            run.map((p) => p.c),
+            bench.map((p) => p.t),
+            bench.map((p) => p.c)
+        );
+        const b = line[line.length - 1];
+        return run.length > 1 && b ? run[run.length - 1].c / b - 1 : null;
+    }
+
+    // Once per list: daily signals and strength change once a day, so the minute refresh doesn't repeat this.
+    // Optional, so a failure leaves the rows untagged.
     let tagged = false;
     async function tag(): Promise<void> {
         tagged = true;
-        const daily = await getQuotes(
-            db,
-            slots.map((s) => s.item),
-            SIGNAL_RANGE
-        ).catch(() => []);
+        const bench = on.benchmark ?? null;
+        const items = slots.map((s) => s.item);
+        const daily = await getQuotes(db, bench ? [...items, bench] : items, SIGNAL_RANGE).catch(() => []);
+        const benchPts = bench ? recentSignals(daily[items.length] ?? null).pts : [];
         slots.forEach((slot, n) => {
             const d = daily[n];
-            const pts = d ? points(d.series) : [];
-            if (!d || pts.length < 2 || isIntraday(pts.map((p) => p.t))) return;
-            const recent = signals(
-                pts.map((p) => p.c),
-                pts.map((p) => p.v)
-            ).filter((s) => s.i >= pts.length - RECENT_BARS);
-            if (!recent.length) return;
+            const { pts, recent } = recentSignals(d ?? null);
+            const rs = bench && benchPts.length > 1 && slot.item.id !== bench.id ? strength(pts, benchPts) : null;
+            if (bench && rs != null && pts.length > 1 && !isIntraday(pts.map((p) => p.t))) {
+                slot.rs.className = `rs ${direction(1, 1 + rs)}`;
+                slot.rs.textContent = `3M ${percent(rs)} vs ${bench.symbol}`;
+                slot.rs.title = `Relative strength: ${slot.item.symbol}'s move over three months against ${bench.symbol}'s`;
+                slot.rs.hidden = false;
+            }
+            if (!d || !recent.length) return;
             const when = chartDate(d.quote.timezone ?? undefined, false);
             const latest = recent[recent.length - 1];
             // Short on screen; screen readers get the latest signal in words instead of a triangle.

@@ -7,11 +7,11 @@ Trade Lens is a stock market trading and analysis tool. Keep the stocks, indices
 ## Highlights
 
 - **Watchlists.** Make your own named lists, or browse the ready-made market lists (world indices, US technology, UK and European equities, ETFs, commodities, FX, crypto and more).
-- **Live prices.** Each row shows the price, today's move and a sparkline, refreshed every minute. A price flashes green or red when it ticks, and a list can be sorted by its top gainers or losers.
+- **Live prices.** Each row shows the price, today's move and a sparkline, refreshed every minute. A price flashes green or red when it ticks, and a list can be sorted by its top gainers or losers. Each row also shows its relative strength: how it has done over three months against an index.
 - **Search as you type.** Find an instrument by symbol or name. If it isn't in Trade Lens yet, the search looks it up on Yahoo Finance, and adding it makes it available to everyone.
-- **Charts.** Price charts from one day to the full history, with where the price sits in its day's and 52-week ranges, and key stats such as market cap, P/E and dividend.
+- **Charts.** Price charts from one day to the full history, as a line or candlesticks, on a linear or log scale, with where the price sits in its day's and 52-week ranges, and key stats such as market cap, P/E and dividend.
 - **Indicators.** Moving averages, Bollinger Bands, volume, RSI, MACD and volatility, plus a price and volume history table.
-- **Signals.** Moving-average and MACD crossovers, RSI going overbought or oversold, closes outside the Bollinger Bands and unusual volume are marked on the chart. Watchlist rows are tagged when one happened in the last week.
+- **Signals.** Moving-average and MACD crossovers, RSI going overbought or oversold, closes outside the Bollinger Bands and unusual volume are marked on the chart. Watchlist rows are tagged when one happened in the last week, and **Recent signals** gathers every instrument in your watchlists that had one.
 - **Compare with an index.** See whether an instrument is beating the market.
 - **Bookmarks.** The address follows the list and instrument you have open, and Back and Forward work.
 - **Settings that follow you.** Your name, Dark or Light theme, default chart range and indicators are saved to your account.
@@ -35,12 +35,12 @@ Then set up the database, your account and the market-data function as described
 ## Controls
 
 1. **Sign in** with the email and password of your Supabase account.
-2. **Pick a list** on the left: your own under **Watchlists**, or a ready-made one under **Market lists**. To make a list, type a name at the bottom and choose **Create**.
+2. **Pick a list** on the left: your own under **Watchlists**, **Recent signals** under **Screens**, or a ready-made one under **Market lists**. To make a list, type a name at the bottom and choose **Create**.
 3. **Add instruments** to one of your lists: type in the search box above it (or press **/** to jump to it), then choose **Add** next to a result. Instruments already in the list show **Added**.
 4. **Sort a list** with **List order**, **Top gainers** or **Top losers** above its rows.
 5. **Open an instrument** by choosing its row. Under the chart:
     - Pick a range from **1D** to **MAX**.
-    - Switch the indicators, **Signals** and the **History** table on and off.
+    - Switch **Candles**, **Log scale**, the indicators, **Signals** and the **History** table on and off.
     - Pick an index under **Compare with**. Type while the list is open to filter it, use ↑ and ↓ to move, Enter to choose and Escape to close.
     - Hover over the chart, or drag sideways on a phone, to read each bar's values.
 6. **Go back** to the list with the back link or your browser's Back.

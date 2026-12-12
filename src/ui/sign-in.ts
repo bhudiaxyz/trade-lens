@@ -1,5 +1,6 @@
 // Signing in and out: the signed-out screen (a candlestick backdrop with the title, and the email and password
-// sign-in centred on it) and the signed-in top bar with Settings and Sign out.
+// sign-in centred on it), the boot splash over the workspace while it loads after sign-in, and the signed-in top bar
+// with Settings and Sign out.
 
 import type { User } from "@supabase/supabase-js";
 import { clamp, rng } from "../core/math";
@@ -13,6 +14,8 @@ import { settingsButton } from "./settings";
 const W = 1600;
 const H = 900;
 const CANDLES = 64;
+
+const BOOT_FADE_MS = 280;
 
 function splashChart(): SVGSVGElement {
     const root = svg("svg", {
@@ -120,6 +123,45 @@ export function renderSignIn(root: HTMLElement, db: Client): void {
         )
     );
     email.focus();
+}
+
+// The splash again, over the workspace as it loads: one pip per stage, lit as each starts, and the stage's name.
+// finish() fades it out and removes it.
+export function bootSplash(stages: number): {
+    element: HTMLElement;
+    step: (label: string) => void;
+    finish: () => void;
+} {
+    const pips = Array.from({ length: stages }, () => el("span", { class: "pip" }));
+    const label = el("p", { class: "boot-step", role: "status", "aria-live": "polite" });
+    const element = el(
+        "div",
+        { class: "splash boot", "aria-busy": "true" },
+        splashChart(),
+        el(
+            "div",
+            { class: "splash-content" },
+            wordmark("h1"),
+            el("p", { class: "tagline" }, "Explore the markets. Discover the signals. Trade with insight."),
+            el("div", { class: "pips", "aria-hidden": "true" }, ...pips),
+            label
+        )
+    );
+    let lit = 0;
+    return {
+        element,
+        step: (text) => {
+            pips[lit++]?.classList.add("lit");
+            label.textContent = `${text}…`;
+        },
+        finish: () => {
+            element.removeAttribute("aria-busy");
+            const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+            element
+                .animate([{ opacity: 1 }, { opacity: 0 }], { duration: still ? 0 : BOOT_FADE_MS, easing: "ease-out" })
+                .finished.finally(() => element.remove());
+        },
+    };
 }
 
 // The signed-in top bar.

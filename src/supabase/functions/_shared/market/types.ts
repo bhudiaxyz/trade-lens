@@ -22,6 +22,10 @@ export interface Series {
     t: number[]; // unix seconds
     c: (number | null)[]; // close; null where the provider has a gap
     v: (number | null)[]; // volume
+    // open, high and low, for candles; a function deployed before they were sent leaves them out
+    o?: (number | null)[];
+    h?: (number | null)[];
+    l?: (number | null)[];
 }
 
 export interface Quote {

@@ -14,11 +14,14 @@ export const RANGE_LABELS: readonly [Range, string][] = [
     ["max", "MAX"],
 ];
 
-export type Study = "ma" | "bollinger" | "volume" | "signals" | "rsi" | "macd" | "volatility" | "history";
+export type Study =
+    "candles" | "log" | "ma" | "bollinger" | "volume" | "signals" | "rsi" | "macd" | "volatility" | "history";
 
 export type PaneStudy = Extract<Study, "rsi" | "macd" | "volatility">;
 
 export const STUDY_LABELS: readonly [Study, string][] = [
+    ["candles", "Candles"],
+    ["log", "Log scale"],
     ["ma", "Moving averages"],
     ["bollinger", "Bollinger Bands"],
     ["volume", "Volume"],
@@ -32,5 +35,5 @@ export const STUDY_LABELS: readonly [Study, string][] = [
 // Drawn in their own panes under the price chart, in this order; the rest draw on it, except History (a table).
 export const PANE_STUDIES: readonly PaneStudy[] = ["rsi", "macd", "volatility"];
 
-// Studies Settings offers as defaults: the indicators, not the History table.
+// Studies Settings offers as defaults: the chart style and indicators, not the History table.
 export const INDICATORS = STUDY_LABELS.filter(([s]) => s !== "history");

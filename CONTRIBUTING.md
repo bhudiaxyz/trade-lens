@@ -154,7 +154,7 @@ public/                   icon.svg, rendered PNG icons, manifest.webmanifest
 - **The session** lives in localStorage and refreshes itself. Every request carries the user's token, which is what `auth.uid()` in the database policies reads.
 - **Auth events.** `main.ts` listens to `onAuthStateChange`. It fires once with the stored session, then on every sign-in, sign-out and token refresh.
     - The page rebuilds only when the user changes, and the rebuild is deferred out of the callback, as supabase-js advises.
-    - On sign-in, it waits for `syncPreferences` (`ui/preferences.ts`) before building the workspace, so Settings and the charts open with the account's preferences.
+    - On sign-in, a boot splash (`bootSplash()` in `ui/sign-in.ts`, the sign-in backdrop with one pip per stage) covers the start-up and names each stage as it begins: loading your settings (`syncPreferences`, before the workspace is built, so Settings and the charts open with the account's preferences), loading markets (the curated lists and the indices), loading your watchlists, fetching prices (the first rows' fill, capped at `PRICE_WAIT_MS`), and preparing your workspace (the web font, capped at `FONT_WAIT_MS`). The workspace builds underneath, and `mountWatchlists` resolves when it's ready; the splash then fades out (at once under `prefers-reduced-motion`).
     - On sign-out, it clears the list and instrument from the URL.
 - **Database types.** `data/database.types.ts` is written by hand in the shape the Supabase type generator produces. You can replace it with the output of `npx supabase gen types typescript --project-id <id> --schema trade_lens`. Either way, keep it in step with `db/schema.sql`.
 - **No user filters.** The `data/` queries don't filter by user: row-level security returns only the signed-in user's rows.
@@ -250,7 +250,7 @@ Run order:
 
 It takes a POST with one of:
 
-- **`{ instruments: InstrumentRef[], range? }`** (at most `MAX_INSTRUMENTS`, 50). Returns today's quote and the series for `range` (default 1d) for each, or `null` where the source has nothing. The watchlist rows use it twice: 1d for the prices and sparklines, and 6mo once per list for the signal tags. A function deployed before `range` was accepted ignores it and answers with 1-day series; the rows then skip the tags rather than read signals off intraday bars.
+- **`{ instruments: InstrumentRef[], range? }`** (at most `MAX_INSTRUMENTS`, 50). Returns today's quote and the series for `range` (default 1d) for each, or `null` where the source has nothing. The watchlist rows use it twice: 1d for the prices and sparklines, and 6mo once per list (with the benchmark index) for the signal tags and relative strength. The screener uses the 6mo request too. Series carry `o`, `h` and `l` (open, high, low) for candles; a function deployed before they were added leaves them out, and the chart then draws its line. A function deployed before `range` was accepted ignores it and answers with 1-day series; the rows then skip the tags rather than read signals off intraday bars.
 - **`{ instrument: InstrumentRef, range }`**. Returns today's quote, the series for `range` (1d, 5d, 1mo, 6mo, ytd, 1y, 5y, max) and stats. The instrument panel uses it.
 - **`{ search: string }`** (1 to `SEARCH_MAX`, 50, characters). Returns the provider's matches as `Found` rows (symbol, name, exchange, kind). The watchlist search uses it when the catalogue has nothing.
 
@@ -261,7 +261,7 @@ Any request can name a `provider`; the default is the `MARKET_PROVIDER` secret, 
 A provider implements `MarketProvider` in `_shared/market/types.ts`:
 
 - `resolve(ref)`: the catalogue instrument's symbol at the source, or `null` if the source can't price it. The result goes into URLs, so it must be validated here.
-- `chart(symbol, range)`: quote and series.
+- `chart(symbol, range)`: quote and series (with opens, highs and lows where the source has them).
 - `stats(symbol)`: fundamentals, with any field the source lacks set to null.
 - `search(query)`: matches, as `Found` rows whose `kind` is one of `FoundKind`.
 
@@ -323,7 +323,8 @@ A cross needs the two sides to have differed before: a line that sits exactly on
 Charts are plain SVG built with `svg()` (`ui/charts/`). They're coloured by `--chart-up` and `--chart-down`; indicator lines use `--study-a`, `--study-b` and `--study-c`, which keep clear of amber, green and red.
 
 - **Sparkline.** Each watchlist row has one: today's closes, with a dotted line at the previous close.
-- **Price chart.** Closes with a faded area, price gridlines and time labels suited to the range.
+- **Price chart.** Closes with a faded area, or candlesticks (the **Candles** toggle: a wick from low to high and a body from open to close, green where it closed at or above the open), with price gridlines and time labels suited to the range.
+    - **Log scale.** The **Log scale** toggle maps prices through their logarithm, so equal moves in percent get equal heights, which suits 5Y and MAX. Its gridlines are spread evenly on that scale at two significant figures (`logTicks()` in `ui/charts/shared.ts`). It needs every value above zero, and draws linear otherwise.
     - **Colour.** Over 1D the line is coloured by the move since yesterday's close; over any other range, by the move across the range.
     - **Price labels.** They sit in the left margin (`LEFT`, 64 px of an 800-unit-wide chart) in 12 px type, right-aligned. They show only as many decimals as the gridline step needs, up to 4. So a chart in the thousands reads "¥3,500" and a penny stock "$0.125".
     - **Studies.** Volume bars, moving averages and Bollinger Bands are drawn on the chart when switched on, with a legend in the top left.
@@ -343,12 +344,14 @@ Charts are plain SVG built with `svg()` (`ui/charts/`). They're coloured by `--c
 
 - **Screens.**
     - **Signed out:** the splash (`ui/sign-in.ts`) with the title and the email and password sign-in centred on it. The backdrop is a candlestick chart drawn as SVG from a seeded random walk (`rng` in `core/math.ts`), so it's the same every load and needs no image file.
-    - **Signed in:** a top bar (wordmark, then the Settings cog and Sign out on the right) and a rail down the side with two groups. **Watchlists** holds the user's own lists, with **Create** at the bottom; **Market lists** holds the curated ones, in their `sort_order`. Under 760 px the rail becomes a tab strip.
+    - **Signed in:** a top bar (wordmark, then the Settings cog and Sign out on the right) and a rail down the side with two groups. **Watchlists** holds the user's own lists, with **Create** at the bottom; **Screens** holds **Recent signals**; **Market lists** holds the curated ones, in their `sort_order`. Under 760 px the rail becomes a tab strip.
     - **Lists.** A user's list shows the search box and **Rename** and **Delete** above its quote rows. A market list is read only: no search, no actions and no **×** on its rows.
 - **Quote rows.** `ui/quote-rows.ts`. Each row shows the symbol and name, today's sparkline, the price and the day's move. Prices refresh every minute while the tab is visible.
     - **Ticks.** After a refresh, a price that moved flashes green or red (`tick-up`, `tick-down`), except under `prefers-reduced-motion`.
     - **Sort.** A bar above the rows sorts them by list order, top gainers or top losers (the day's move; rows without one go last). The choice holds for the session, across lists, and is re-applied after each refresh; the focused row keeps its focus.
     - **Signal tags.** A row with a signal in its last five daily bars gets a tag after the symbol: the latest signal's code and an arrow (`BB▼`, `MA▲`). The tooltip lists every one of them with its date, and screen readers get the latest in words. The tags are worked out once per list, as daily signals change once a day.
+    - **Relative strength.** Under the move, each row shows its move over the last 63 daily bars (about three months) against the benchmark's over the same days, as a percentage ahead or behind: `(1 + instrument move) / (1 + benchmark move) - 1`, with the benchmark matched by day as in `rebase()`. The benchmark is Settings' default comparison, else the S&P 500 (`SPX`) if the catalogue has it; the index itself gets none.
+- **Recent signals.** A read-only screen (`?list=signals`) of every instrument in the user's own watchlists, each once, with a signal in its last five daily bars, the latest signal first. It's worked out when the screen opens (`scan()` in `ui/watchlists.ts`, through `recentSignals()` in `ui/quote-rows.ts`, which the row tags use too), and again after any change to the lists. Its rows are ordinary quote rows, so they carry the tags, relative strength and the instrument panel.
 - **Instrument panel.** `ui/instrument.ts`. Choosing a row opens the panel beside the rows, or in their place at 1180 px and under.
     - **Contents.** The panel shows the price and move, a chart with range buttons and study toggles, range bars (where the price sits between the day's and the 52-week low and high, `rangeBars()` in `ui/instrument-tables.ts`) and the stats the source has. The History toggle adds a table of the range's bars, newest first: close, change and volume.
     - **Refresh.** An open panel refreshes its quote and chart every minute, quietly: the chart isn't dimmed, and a failed refresh leaves the last prices up.
@@ -357,7 +360,7 @@ Charts are plain SVG built with `svg()` (`ui/charts/`). They're coloured by `--c
     - **Keyboard.** Typing a letter on the button opens the list and starts the search. Text in the search field filters the indices by symbol or name. ↑ and ↓ move the active option (`aria-activedescendant`), Enter picks it, and Tab closes the list.
     - **Default.** A chart opens compared with the default from Settings > Charts (`chart-compare`); a choice on the chart is for that view only.
 - **Settings.** `ui/settings.ts` is a native `<dialog>`. `showModal()` traps focus, closes on Escape and returns focus to the cog.
-    - **Menu.** It shows who is signed in (name and email) and a row for each page with its current value: **Account** (the name, or "Add your name"), **Theme** (Dark or Light) and **Charts** (the default range, indicators and comparison, e.g. "1Y · Volume · vs UKX").
+    - **Menu.** It shows who is signed in (name and email) and a row for each page with its current value: **Account** (the name, or "Add your name"), **Theme** (Dark or Light) and **Charts** (the default range, style and indicators, and comparison, e.g. "1Y · Candles, Volume · vs UKX").
     - **Navigation.** Choosing a row shows its page and focuses its heading. "← Settings" goes back and focuses the row again. Closing the dialog leaves it on the menu for next time.
     - **Account.** The Account page edits the name in place and saves it to the profile. The profile is read each time Settings opens.
 - **Preferences.** `ui/preferences.ts` saves each preference in localStorage and, while signed in, to `user_preference`.
@@ -418,6 +421,7 @@ There's no automated test suite yet. Two parts have been tested against stand-in
     - `npm run format` on the files you touched.
 - **Visual changes:** check a desktop and a phone viewport, in both themes.
 - **Common changes:**
+    - **A new chart style or scale** (like Candles and Log scale): add it to `Study` and `STUDY_LABELS` in `ui/chart-options.ts`, which gives it a toggle and a Settings default, then handle it in `ui/charts/price.ts`.
     - **A new indicator:** add the maths to `analysis/indicators.ts` (and a signal to `signals.ts` if it has one), its label and toggle to `ui/chart-options.ts`, then draw it in `ui/charts/price.ts` or a pane in `panes.ts`.
     - **A new preference:** add its name to `ui/preferences.ts` (and to `SYNCED` if it should follow the account). The database needs no change.
     - **A new market list:** add it to the catalogue lists in `db/seed.sql`, with members as `SYMBOL` or `SYMBOL:EXCHANGE` where a symbol is listed on more than one venue.

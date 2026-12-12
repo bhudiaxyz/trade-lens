@@ -1,7 +1,6 @@
-// The signed-in view: the user's watchlists and the curated market lists down the side, the selected one's
-// instruments as quote rows (with a search to add to one of the user's own: the catalogue, then the market provider
-// for what it lacks), and the instrument panel for
-// the selected row. Every change re-reads the watchlists from the database. The URL carries the open list and
+// The signed-in view: the user's watchlists, the signals screener and the curated market lists down the side, the
+// selected one's instruments as quote rows (with a search to add to one of the user's own: the catalogue, then the
+// market provider for what it lacks), and the instrument panel for the selected row. Every change re-reads the watchlists from the database. The URL carries the open list and
 // instrument (url.ts).
 
 import type { Client } from "../data/supabase";
@@ -11,6 +10,7 @@ import {
     createWatchlist,
     deleteWatchlist,
     listCatalogueWatchlists,
+    listIndices,
     listWatchlists,
     removeFromWatchlist,
     renameWatchlist,
@@ -19,22 +19,40 @@ import {
     type Watchlist,
     WATCHLIST_NAME_MAX,
 } from "../data/watchlists";
-import { type Found, QUOTE_TTL_MS, searchMarket } from "../data/market";
+import { type Found, getQuotes, QUOTE_TTL_MS, searchMarket } from "../data/market";
 import { ask } from "./dialog";
 import { el, errorText } from "./dom";
 import { renderInstrument } from "./instrument";
-import { quoteRows, type QuoteRows } from "./quote-rows";
+import { savedCompare } from "./preferences";
+import { quoteRows, type QuoteRows, recentSignals, SIGNAL_RANGE } from "./quote-rows";
 import { listKey, placeInUrl, writePlace } from "./url";
 
 const SEARCH_DELAY_MS = 250; // after the last key, before searching as you type
 
-export function mountWatchlists(root: HTMLElement, db: Client): void {
+const SCREENER_SLUG = "signals"; // its ?list= key; a curated list can't take it (see load)
+
+const FALLBACK_BENCHMARK = "SPX"; // for relative strength, when Settings has no default comparison
+
+const PRICE_WAIT_MS = 6000; // the most start-up waits for the first prices before showing the rows without them
+
+// Resolves once the view is ready to show: the lists in, and the first prices (or PRICE_WAIT_MS); `step` names each
+// stage for the boot splash.
+export async function mountWatchlists(
+    root: HTMLElement,
+    db: Client,
+    step: (label: string) => void = () => {}
+): Promise<void> {
     let lists: Watchlist[] = []; // the user's own, then the curated ones
     let selectedKey: string | null = null; // listKey()
     let results: (Summary | Found)[] = []; // a Found is the market provider's, not yet in the catalogue
     let selectedInstrumentId: number | null = null;
     let rows: QuoteRows | null = null;
+    let filling: Promise<void> = Promise.resolve(); // the latest rows' first fill
     let releasePanel: (() => void) | null = null;
+    // The screener: every instrument in the user's lists with a recent signal, found when it's opened. Read only.
+    const screener: Watchlist = { id: 0, slug: SCREENER_SLUG, name: "Recent signals", items: [] };
+    let scanned = false;
+    let indices: Summary[] = []; // for the relative strength benchmark
     const alive = new AbortController(); // ends with the view (see the refresh timer)
 
     const nav = el("nav", { class: "lists", "aria-label": "Watchlists" });
@@ -91,13 +109,53 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
     );
 
     // The curated lists are extras: if they can't be read, the user's own still show.
-    async function load(): Promise<void> {
-        const [own, curated] = await Promise.all([
-            listWatchlists(db),
+    // `step` names the stages for the boot splash; both are requested at once, then awaited in turn.
+    async function load(step: (label: string) => void = () => {}): Promise<void> {
+        const markets = Promise.all([
             listCatalogueWatchlists(db).catch(() => [] as Watchlist[]),
+            indices.length ? indices : listIndices(db).catch(() => [] as Summary[]),
         ]);
-        lists = [...own, ...curated];
+        const mine = listWatchlists(db);
+        mine.catch(() => {}); // awaited below; this only stops it counting as unhandled while the markets load
+        step("Loading markets");
+        const [curated, idx] = await markets;
+        step("Loading your watchlists");
+        const own = await mine;
+        indices = idx;
+        scanned = false; // the lists may have changed
+        lists = [...own, ...curated.filter((list) => list.slug !== SCREENER_SLUG), screener]; // last: never the default
         if (!selected()) selectedKey = lists[0] ? listKey(lists[0]) : null;
+    }
+
+    // Settings' default comparison, else the S&P 500, if the catalogue has it.
+    const benchmark = (): Summary | null =>
+        indices.find((i) => i.id === savedCompare()) ?? indices.find((i) => i.symbol === FALLBACK_BENCHMARK) ?? null;
+
+    // Fills the screener: the user's instruments (each once) with a signal in their last few daily bars, the latest
+    // signal first.
+    async function scan(table: HTMLElement): Promise<void> {
+        status.textContent = "Scanning your watchlists for signals…";
+        const unique = new Map<number, Summary>();
+        for (const list of lists) if (!list.slug) for (const item of list.items) unique.set(item.id, item);
+        const items = [...unique.values()];
+        try {
+            const daily = await getQuotes(db, items, SIGNAL_RANGE);
+            const latest = items.flatMap((item, n) => {
+                const { pts, recent } = recentSignals(daily[n]);
+                return recent.length ? [{ item, t: pts[recent[recent.length - 1].i].t }] : [];
+            });
+            screener.items = latest.sort((a, b) => b.t - a.t).map((x) => x.item);
+            scanned = true;
+            renderNav();
+            if (selected() !== screener || !table.isConnected) return;
+            status.textContent = screener.items.length
+                ? ""
+                : `No signals in your watchlists' ${items.length} instruments in the last five sessions.`;
+            renderTable(table, screener);
+            readUrl(); // a bookmarked instrument can open now
+        } catch (error) {
+            status.textContent = `Signals aren't available: ${errorText(error)}`;
+        }
     }
 
     // Runs a change, re-reads and re-renders; on failure reports it and leaves the view as it was.
@@ -120,11 +178,13 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
                 "button",
                 { type: "button", class: "list-pick", "data-id": listKey(list) },
                 el("span", {}, list.name),
-                el(
-                    "span",
-                    { class: "count", "aria-label": `${list.items.length} instruments` },
-                    String(list.items.length)
-                )
+                list === screener && !scanned
+                    ? ""
+                    : el(
+                          "span",
+                          { class: "count", "aria-label": `${list.items.length} instruments` },
+                          String(list.items.length)
+                      )
             );
             if (listKey(list) === selectedKey) pick.setAttribute("aria-current", "true");
             pick.addEventListener("click", () => {
@@ -138,7 +198,7 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
             return el("li", {}, pick);
         };
         const own = lists.filter((list) => !list.slug).map(pickFor);
-        const curated = lists.filter((list) => list.slug).map(pickFor);
+        const curated = lists.filter((list) => list.slug && list !== screener).map(pickFor);
 
         const name = el("input", {
             id: "new-watchlist",
@@ -172,6 +232,8 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
         nav.replaceChildren(
             el("h2", { id: "own-lists" }, "Watchlists"),
             el("ul", { "aria-labelledby": "own-lists" }, ...own),
+            el("h2", { id: "screens" }, "Screens"),
+            el("ul", { "aria-labelledby": "screens" }, pickFor(screener)),
             ...(curated.length
                 ? [
                       el("h2", { id: "market-lists" }, "Market lists"),
@@ -191,6 +253,23 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
                 el("p", { class: "empty" }, "Create a watchlist to start following instruments."),
                 status
             );
+            return;
+        }
+
+        if (list === screener) {
+            const table = el("div", { class: "table-wrap" });
+            view.replaceChildren(
+                el("div", { class: "list-head" }, el("h2", { id: "list-title", tabindex: "-1" }, list.name)),
+                el(
+                    "p",
+                    { class: "hint" },
+                    "Instruments in your watchlists with a signal in the last five sessions, latest first. Hover over a tag for its signals."
+                ),
+                status,
+                table
+            );
+            if (scanned) renderTable(table, screener);
+            else void scan(table);
             return;
         }
 
@@ -372,10 +451,11 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
                           }
                       ),
             error: (message) => (status.textContent = message),
+            benchmark: benchmark(),
         });
         rows.select(selectedInstrumentId);
         wrap.replaceChildren(rows.element);
-        void rows.fill();
+        filling = rows.fill();
     }
 
     function openInstrument(list: Watchlist, instrument: Summary): void {
@@ -400,16 +480,16 @@ export function mountWatchlists(root: HTMLElement, db: Client): void {
         rows?.select(null);
     }
 
-    void (async () => {
-        try {
-            await load();
-        } catch (error) {
-            status.textContent = errorText(error);
-        }
-        const named = placeInUrl(lists).list;
-        selectedKey = named ? listKey(named) : null;
-        renderNav();
-        renderView();
-        readUrl();
-    })();
+    try {
+        await load(step);
+    } catch (error) {
+        status.textContent = errorText(error);
+    }
+    const named = placeInUrl(lists).list;
+    selectedKey = named ? listKey(named) : null;
+    renderNav();
+    renderView();
+    readUrl();
+    step("Fetching prices");
+    await Promise.race([filling, new Promise((done) => setTimeout(done, PRICE_WAIT_MS))]);
 }

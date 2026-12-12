@@ -65,6 +65,66 @@
     }
 }
 
+/* The boot splash covers the workspace as it loads after sign-in, then fades (sign-in.ts). */
+.splash.boot {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+}
+
+/* One pip per start-up stage, rising like candles, lit as each stage starts. */
+.pips {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.4rem;
+    height: 1.25rem;
+    margin-top: 1rem;
+}
+
+.pip {
+    width: 0.5rem;
+    border-radius: 2px;
+    background: var(--rule);
+    transition: background 0.2s;
+}
+
+.pip:nth-child(1) {
+    height: 20%;
+}
+
+.pip:nth-child(2) {
+    height: 40%;
+}
+
+.pip:nth-child(3) {
+    height: 60%;
+}
+
+.pip:nth-child(4) {
+    height: 80%;
+}
+
+.pip:nth-child(5) {
+    height: 100%;
+}
+
+.pip.lit {
+    background: var(--signal);
+}
+
+.boot-step {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+    min-height: 1.4em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pip {
+        transition: none;
+    }
+}
+
 .splash-content {
     position: relative;
     width: min(100%, 30rem);

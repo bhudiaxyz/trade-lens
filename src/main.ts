@@ -9,12 +9,18 @@ import "./styles/instrument.css";
 import "./styles/layout.css";
 import "./styles/dialog.css";
 import { supabase } from "./data/supabase";
-import { renderSignIn, topBar } from "./ui/sign-in";
+import { bootSplash, renderSignIn, topBar } from "./ui/sign-in";
 import { mountWatchlists } from "./ui/watchlists";
 import { el } from "./ui/dom";
 import { syncPreferences } from "./ui/preferences";
 import { writePlace } from "./ui/url";
 import { wordmark } from "./ui/emblem";
+
+const BOOT_STAGES = 5; // settings, markets, watchlists, prices, workspace (the fonts)
+
+const FONT_WAIT_MS = 1500; // the most the splash waits for the web font
+
+const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 const app = document.querySelector<HTMLDivElement>("#app");
 if (app) {
@@ -50,12 +56,20 @@ if (app) {
                     void syncPreferences(null);
                     return renderSignIn(app, db);
                 }
-                // The account's preferences first, so Settings and the charts open with them.
+                // The splash covers the start-up: the account's preferences first, so Settings and the charts open
+                // with them, then the workspace builds underneath it.
+                const splash = bootSplash(BOOT_STAGES);
+                app.replaceChildren(splash.element);
+                splash.step("Loading your settings");
                 await syncPreferences(db);
                 if (userId !== user.id) return; // signed out (or in as someone else) meanwhile
                 const body = el("div", { class: "workspace" });
-                app.replaceChildren(topBar(db, user), el("main", { class: "app-main" }, body));
-                mountWatchlists(body, db);
+                app.replaceChildren(topBar(db, user), el("main", { class: "app-main" }, body), splash.element);
+                await mountWatchlists(body, db, splash.step);
+                if (userId !== user.id) return;
+                splash.step("Preparing your workspace");
+                await Promise.race([document.fonts.ready, wait(FONT_WAIT_MS)]);
+                splash.finish();
             });
         });
     }

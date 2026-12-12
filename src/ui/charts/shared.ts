@@ -28,7 +28,7 @@ const HOVER = "trade-lens:hover";
 let ids = 0;
 // CustomEvent<number | null>: the pointer's clientX, or null when it leaves
 
-export type Point = { t: number; c: number; v: number };
+export type Point = { t: number; c: number; v: number; o: number; h: number; l: number }; // o, h, l: c if unknown
 
 export type Reading = { dots: [string, number | null][]; text: [string, string][]; note?: string };
 // see hoverReadout
@@ -38,7 +38,9 @@ export function points(series: Series): Point[] {
     const out: Point[] = [];
     series.t.forEach((t, i) => {
         const c = series.c[i];
-        if (c != null) out.push({ t, c, v: series.v[i] ?? 0 });
+        if (c == null) return;
+        const [o, h, l] = [series.o?.[i] ?? c, series.h?.[i] ?? c, series.l?.[i] ?? c];
+        out.push({ t, c, v: series.v[i] ?? 0, o, h: Math.max(h, o, c), l: Math.min(l, o, c) });
     });
     return out;
 }
@@ -72,6 +74,13 @@ export function ticks(lo: number, hi: number, count: number): number[] {
     const out: number[] = [];
     for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-6; v += step) out.push(Number(v.toFixed(10)));
     return out;
+}
+
+// About `count` round values spread evenly on a log scale over [lo, hi] (lo > 0), at two significant figures.
+export function logTicks(lo: number, hi: number, count: number): number[] {
+    const out = new Set<number>();
+    for (let k = 0; k <= count; k++) out.add(Number((lo * (hi / lo) ** (k / count)).toPrecision(2)));
+    return [...out];
 }
 
 export function timeLabel(unix: number, range: Range, timeZone: string | undefined): string {

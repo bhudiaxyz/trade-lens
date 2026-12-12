@@ -1,5 +1,5 @@
-// The instrument panel's price chart: price as a line over a faded area, price labels on the left, time labels
-// underneath, and (for one day) the previous close dotted and labelled; volume bars, moving averages, Bollinger
+// The instrument panel's price chart: price as a line over a faded area (or as candles), on a linear or log scale,
+// price labels on the left, time labels underneath, and (for one day) the previous close dotted and labelled; volume bars, moving averages, Bollinger
 // Bands and signal markers when those studies are on; and a benchmark, rebased to the first close, when one is chosen.
 
 import type { Range, Series } from "../../data/market";
@@ -21,6 +21,7 @@ import {
     type Reading,
     points,
     RIGHT,
+    logTicks,
     ticks,
     timeLabel,
     TOP,
@@ -54,6 +55,8 @@ export function priceChart(
     if (pts.length < 2) return empty(root, H, "No prices for this period");
 
     const closes = pts.map((p) => p.c);
+    // Candles need opens, highs and lows; a function deployed before it sent them gets the line.
+    const candles = opts.studies.has("candles") && series.o != null;
     const ma = opts.studies.has("ma")
         ? (
               [
@@ -85,23 +88,26 @@ export function priceChart(
     // The scale covers the prices and anything drawn over them.
     const values = closes.concat(
         prev ?? [],
+        candles ? pts.flatMap((p) => [p.h, p.l]) : [],
         ...[...ma.map((m) => m.line), bands?.upper ?? [], bands?.lower ?? [], bench?.line ?? []].map((l) =>
             l.filter((v): v is number => v != null)
         )
     );
     let lo = Math.min(...values);
     let hi = Math.max(...values);
-    const pad = (hi - lo || hi * 0.01 || 1) * PAD;
-    lo -= pad;
-    hi += pad;
+    // Log: equal moves in percent get equal heights, for long ranges; it needs every value above zero.
+    const log = opts.studies.has("log") && lo > 0;
+    const f = log ? Math.log : (v: number) => v;
+    const pad = (f(hi) - f(lo) || Math.abs(f(hi)) * 0.01 || 1) * PAD;
+    [lo, hi] = log ? [lo * Math.exp(-pad), hi * Math.exp(pad)] : [lo - pad, hi + pad];
     const plotB = H - BOTTOM;
-    const y = (v: number) => lerp(plotB, TOP, invLerp(lo, hi, v));
+    const y = (v: number) => lerp(plotB, TOP, invLerp(f(lo), f(hi), f(v)));
     const x = xAxis(pts.length);
 
-    // Tick labels have only the decimals their step needs ("¥4,000", not "¥4,000.00"), so they fit in LEFT.
-    const levels = ticks(lo, hi, PRICE_TICKS);
-    const step = levels.length > 1 ? levels[1] - levels[0] : 1;
-    const digits = Math.min(4, (String(Number(step.toFixed(10))).split(".")[1] ?? "").length);
+    // Tick labels have only the decimals they need ("¥4,000", not "¥4,000.00"), so they fit in LEFT.
+    const levels = log ? logTicks(lo, hi, PRICE_TICKS) : ticks(lo, hi, PRICE_TICKS);
+    const decimals = (v: number) => (String(Number(v.toFixed(10))).split(".")[1] ?? "").length;
+    const digits = Math.min(4, Math.max(...levels.map(decimals)));
     for (const v of levels) {
         const ty = y(v);
         if (ty < TOP || ty > plotB) continue;
@@ -137,11 +143,32 @@ export function priceChart(
     }
 
     const line = pts.map((p, i) => `${x(i).toFixed(1)},${y(p.c).toFixed(1)}`).join(" ");
-    const [defs, fill] = fade(opts.dir);
-    root.append(
-        defs,
-        svg("polygon", { class: "area", points: `${LEFT},${plotB} ${line} ${x(pts.length - 1)},${plotB}`, fill })
-    );
+    if (!candles) {
+        const [defs, fill] = fade(opts.dir);
+        root.append(
+            defs,
+            svg("polygon", { class: "area", points: `${LEFT},${plotB} ${line} ${x(pts.length - 1)},${plotB}`, fill })
+        );
+    } else {
+        // A wick from low to high, and a body from open to close: green where it closed at or above the open.
+        const group = svg("g", { class: "candles" });
+        const w = barWidth(pts.length);
+        pts.forEach((p, i) => {
+            const cls = p.c >= p.o ? "up" : "down";
+            const top = y(Math.max(p.o, p.c));
+            group.append(
+                svg("line", { class: cls, x1: x(i), y1: y(p.h), x2: x(i), y2: y(p.l) }),
+                svg("rect", {
+                    class: cls,
+                    x: x(i) - w / 2,
+                    y: top,
+                    width: w,
+                    height: Math.max(1, y(Math.min(p.o, p.c)) - top),
+                })
+            );
+        });
+        root.append(group);
+    }
 
     const keys: [string, string][] = [];
     if (bands) {
@@ -181,15 +208,18 @@ export function priceChart(
             )
         );
     }
-    root.append(
-        svg("polyline", { class: "line", points: line }),
-        svg("circle", { class: "dot", cx: x(pts.length - 1), cy: y(pts[pts.length - 1].c), r: 5 })
-    );
+    if (!candles) {
+        root.append(
+            svg("polyline", { class: "line", points: line }),
+            svg("circle", { class: "dot", cx: x(pts.length - 1), cy: y(pts[pts.length - 1].c), r: 5 })
+        );
+    }
     // ▲ under the line where the cross went up, ▼ over it where it went down.
     for (const m of marks) {
         const cx = x(m.i);
         const s = m.dir === "up" ? 1 : -1;
-        const tip = y(pts[m.i].c) + s * MARK_GAP;
+        const p = pts[m.i];
+        const tip = y(candles ? (m.dir === "up" ? p.l : p.h) : p.c) + s * MARK_GAP; // clear of the candle's wick
         const base = tip + s * MARK_SIZE;
         root.append(
             svg("polygon", {
@@ -203,11 +233,17 @@ export function priceChart(
     const at = (v: number | null) => (v == null ? "—" : opts.label(v));
     hoverReadout(root, pts.length, x, TOP, plotB, (i) => {
         const dots: Reading["dots"] = [["dot", y(pts[i].c)]];
-        const text: Reading["text"] = [
-            ["axis", when(pts[i].t)],
-            ["axis", "Close"],
-            ["", opts.label(pts[i].c)],
-        ];
+        const p = pts[i];
+        const text: Reading["text"] = [["axis", when(p.t)]];
+        if (candles) {
+            for (const [k, v] of [
+                ["O", p.o],
+                ["H", p.h],
+                ["L", p.l],
+                ["C", p.c],
+            ] as const)
+                text.push(["axis", k], ["", opts.label(v)]);
+        } else text.push(["axis", "Close"], ["", opts.label(p.c)]);
         if (bench && opts.compare) {
             // Both as moves since the first bar they share, so they read against each other.
             const b = bench.line[i];

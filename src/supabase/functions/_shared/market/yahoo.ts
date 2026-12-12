@@ -92,7 +92,14 @@ export const yahoo: MarketProvider = {
             fiftyTwoWeekHigh: num(m.fiftyTwoWeekHigh),
             fiftyTwoWeekLow: num(m.fiftyTwoWeekLow),
         };
-        const series: Series = { t: times, c: column("close"), v: column("volume") };
+        const series: Series = {
+            t: times,
+            c: column("close"),
+            v: column("volume"),
+            o: column("open"),
+            h: column("high"),
+            l: column("low"),
+        };
         return { quote, series };
     },
 
