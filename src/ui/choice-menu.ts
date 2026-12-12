@@ -3,8 +3,9 @@
 // you type. Typing on the button opens it with those letters. The box and list follow the ARIA combobox pattern;
 // the arrow keys move through the matches and Enter picks one. A popover, so the browser closes it on Escape and on
 // a click outside, and draws it above everything. It's placed by the button, and follows it as the page scrolls or the
-// visible area changes (a phone's keyboard coming up), closing only once the button is off screen. On a touchscreen,
-// opening it doesn't focus the search box, so the keyboard stays down until the box is tapped. Used by Compare with on the chart and the default comparison in Settings; styled by .choice-button and
+// visible area changes. On a touchscreen, opening it doesn't focus the search box (the keyboard stays down until the
+// box is tapped), and it never closes itself: the keyboard can cover the button, so the list then sits at the keyboard's
+// edge. With a mouse, it closes once the button scrolls out of sight. Used by Compare with on the chart and the default comparison in Settings; styled by .choice-button and
 // .choice-pop (src/styles/components.css).
 
 import { clamp } from "../core/math";
@@ -24,6 +25,7 @@ export function choiceMenu(
     let visible: number[] = []; // indexes into choices that match the search
     let active = 0; // index into visible
     let listening: AbortController | null = null; // the window listeners of an open list
+    let touch = false; // opened on a touchscreen (pointer: coarse)
     // A list removed from the page while open closes without a toggle event, so this also drops the listeners.
     const follow = () => {
         if (!pop.matches(":popover-open")) listening?.abort();
@@ -74,20 +76,22 @@ export function choiceMenu(
             list.scrollTop = o.offsetTop + o.offsetHeight - list.clientHeight;
     }
     // Under the button, or over it when there's more room above, within the visible area (which a phone's keyboard
-    // shrinks: visualViewport, where there is one); kept inside the window sideways. Closes once the button has gone.
+    // shrinks: visualViewport, where there is one), with the button's edges held inside it; kept inside the window
+    // sideways.
     function place(): void {
         const r = button.getBoundingClientRect();
         const top = visualViewport?.offsetTop ?? 0;
         const bottom = top + (visualViewport?.height ?? innerHeight);
-        if (r.bottom < top || r.top > bottom) return pop.hidePopover();
-        const below = bottom - r.bottom - 2 * GAP;
-        const above = r.top - top - 2 * GAP;
+        if (!touch && (r.bottom < top || r.top > bottom)) return pop.hidePopover();
+        const [edgeTop, edgeBottom] = [clamp(r.top, top, bottom), clamp(r.bottom, top, bottom)];
+        const below = bottom - edgeBottom - 2 * GAP;
+        const above = edgeTop - top - 2 * GAP;
         const under = below >= above || below >= pop.offsetHeight;
         const chrome = pop.offsetHeight - list.offsetHeight; // the search box and padding
         list.style.maxHeight = `min(18rem, ${Math.max(LIST_MIN, (under ? below : above) - chrome)}px)`;
         pop.style.minWidth = `${r.width}px`;
-        pop.style.top = under ? `${r.bottom + GAP}px` : "";
-        pop.style.bottom = under ? "" : `${innerHeight - r.top + GAP}px`;
+        pop.style.top = under ? `${edgeBottom + GAP}px` : "";
+        pop.style.bottom = under ? "" : `${innerHeight - edgeTop + GAP}px`;
         pop.style.left = `${clamp(r.left, GAP, innerWidth - pop.offsetWidth - GAP)}px`;
     }
     function filter(): void {
@@ -128,7 +132,8 @@ export function choiceMenu(
         }
         filter();
         place();
-        if (!matchMedia("(pointer: coarse)").matches) query.focus();
+        touch = matchMedia("(pointer: coarse)").matches;
+        if (!touch) query.focus();
         // Only while open, so a menu needs no cleanup when its screen goes.
         listening = new AbortController();
         const { signal } = listening;
