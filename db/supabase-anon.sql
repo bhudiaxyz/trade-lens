@@ -9,14 +9,26 @@
 BEGIN;
 
 GRANT USAGE ON SCHEMA trade_lens TO anon;
-GRANT SELECT ON trade_lens.instrument TO anon;
 
+-- Catalogue Watchlists and Instruments are public
 DROP POLICY IF EXISTS "public read" ON trade_lens.instrument;
 CREATE POLICY "public read" ON trade_lens.instrument FOR SELECT TO anon USING (true);
+--GRANT SELECT ON trade_lens.instrument TO anon;
 
--- Watchlists, profiles and preferences are never public: take back anything an earlier version of this file granted.
-REVOKE ALL ON trade_lens.watchlist, trade_lens.watchlist_item, trade_lens.user_profile, trade_lens.user_preference
+DROP POLICY IF EXISTS "public read" ON trade_lens.catalogue_watchlist;
+CREATE POLICY "public read" ON trade_lens.catalogue_watchlist FOR SELECT TO anon USING (true);
+--GRANT SELECT ON trade_lens.catalogue_watchlist TO anon;
+
+DROP POLICY IF EXISTS "public read" ON trade_lens.catalogue_watchlist_item;
+CREATE POLICY "public read" ON trade_lens.catalogue_watchlist_item FOR SELECT TO anon USING (true);
+--GRANT SELECT ON trade_lens.catalogue_watchlist_item TO anon;
+
+-- Watchlists, profiles and preferences are never public; only available to the signed-in user
+REVOKE ALL ON trade_lens.user_profile, trade_lens.user_preference,
+    trade_lens.watchlist, trade_lens.watchlist_item
     FROM anon;
+DROP POLICY IF EXISTS "public read" ON trade_lens.user_profile;
+DROP POLICY IF EXISTS "public read" ON trade_lens.user_preference;
 DROP POLICY IF EXISTS "public read" ON trade_lens.watchlist;
 DROP POLICY IF EXISTS "public read" ON trade_lens.watchlist_item;
 
