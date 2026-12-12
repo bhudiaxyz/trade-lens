@@ -1,9 +1,11 @@
-/* The theme: colour variables for both themes, and base element styles. Colours are only ever set here. */
+/* The themes: colour variables for each theme, and base element styles. Colours are only ever set here. */
 
-/* Trade Lens: a trading-desk theme, dark by default, light when <html data-theme="light"> (Settings).
+/* Trade Lens: a trading-desk theme, dark by default; <html data-theme="..."> picks another (Settings). Each theme
+   defines every colour variable, under [data-theme] so an element can preview one too (the Settings swatches).
    Navy-slate surfaces, one amber accent for actions; green and red are kept for price direction. */
 
-:root {
+:root,
+[data-theme="dark"] {
     --ink: #0c1420; /* page */
     --deck: #121c2b; /* panels */
     --raise: #1a2638; /* inputs, hover */
@@ -54,7 +56,7 @@
 }
 
 /* Light: cool paper-grey surfaces; the amber darkens for focus rings so they stay visible on white. */
-:root[data-theme="light"] {
+[data-theme="light"] {
     --ink: #eef1f6;
     --deck: #ffffff;
     --raise: #f3f5f9;
@@ -83,6 +85,134 @@
     --mark-down: #c0124a;
 
     color-scheme: light;
+}
+
+/* Terminal: black, with an orange accent, after the classic market terminal. */
+[data-theme="terminal"] {
+    --ink: #000000;
+    --deck: #0a0a0a;
+    --raise: #161616;
+    --raise-hover: #202020;
+    --rule: #2b2b2b;
+    --rule-hover: #454545;
+    --row-rule: rgb(43 43 43 / 0.7);
+    --row-hover: rgb(22 22 22 / 0.8);
+    --text: #f2f2f2;
+    --muted: #a3a3a3;
+    --signal: #ff9f1a;
+    --signal-hover: #ffb347;
+    --signal-ink: #1a0f00;
+    --focus: #ff9f1a;
+    --up: #2fd27d;
+    --down: #ff4d4d;
+    --glow: #141414;
+    --glass: rgb(10 10 10 / 0.9);
+    --shadow: rgb(0 0 0 / 0.6);
+    --chart-up: 0.22;
+    --chart-down: 0.18;
+    --study-a: #4aa8ff;
+    --study-b: #c792ea;
+    --study-c: #e0e0e0;
+    --mark-up: #b6f35c;
+    --mark-down: #ff5ca8;
+
+    color-scheme: dark;
+}
+
+/* Midnight: charcoal blue, a blue accent, and teal and coral for direction, after modern charting platforms. */
+[data-theme="midnight"] {
+    --ink: #131722;
+    --deck: #1e222d;
+    --raise: #2a2e39;
+    --raise-hover: #343845;
+    --rule: #363a45;
+    --rule-hover: #4a4f5c;
+    --row-rule: rgb(54 58 69 / 0.6);
+    --row-hover: rgb(42 46 57 / 0.7);
+    --text: #d1d4dc;
+    --muted: #868b98;
+    --signal: #3b7cff;
+    --signal-hover: #5a91ff;
+    --signal-ink: #ffffff;
+    --focus: #5a91ff;
+    --up: #26a69a;
+    --down: #ef5350;
+    --glow: #1e2433;
+    --glass: rgb(30 34 45 / 0.9);
+    --shadow: rgb(0 0 0 / 0.5);
+    --chart-up: 0.22;
+    --chart-down: 0.18;
+    --study-a: #f5a623;
+    --study-b: #c77dff;
+    --study-c: #e0e3eb;
+    --mark-up: #9ccc65;
+    --mark-down: #ff4081;
+
+    color-scheme: dark;
+}
+
+/* Paper: warm newsprint, a burnt-orange accent. */
+[data-theme="paper"] {
+    --ink: #efebe2;
+    --deck: #faf8f3;
+    --raise: #f1ece2;
+    --raise-hover: #e8e1d4;
+    --rule: #d8cfbf;
+    --rule-hover: #b5a991;
+    --row-rule: #e6dfd2;
+    --row-hover: #f4f0e8;
+    --text: #1f1b16;
+    --muted: #6b6256;
+    --signal: #c2410c;
+    --signal-hover: #a8380a;
+    --signal-ink: #ffffff;
+    --focus: #9a3412;
+    --up: #0f7b4d;
+    --down: #b42318;
+    --glow: #fbf9f4;
+    --glass: rgb(250 248 243 / 0.92);
+    --shadow: rgb(60 45 20 / 0.14);
+    --chart-up: 0.24;
+    --chart-down: 0.18;
+    --study-a: #1d4ed8;
+    --study-b: #7e22ce;
+    --study-c: #57534e;
+    --mark-up: #4d7c0f;
+    --mark-down: #be185d;
+
+    color-scheme: light;
+}
+
+/* High contrast: black and white, a yellow accent and bright direction colours, for legibility. */
+[data-theme="contrast"] {
+    --ink: #000000;
+    --deck: #000000;
+    --raise: #141414;
+    --raise-hover: #262626;
+    --rule: #8c8c8c;
+    --rule-hover: #d0d0d0;
+    --row-rule: #5c5c5c;
+    --row-hover: #1a1a1a;
+    --text: #ffffff;
+    --muted: #d6d6d6;
+    --signal: #ffd400;
+    --signal-hover: #ffe14d;
+    --signal-ink: #000000;
+    --focus: #ffd400;
+    --up: #3dff8b;
+    --down: #ff6b6b;
+    --glow: #000000;
+    --glass: rgb(0 0 0 / 0.92);
+    --shadow: rgb(0 0 0 / 0.7);
+    --chart-up: 0.3;
+    --chart-down: 0.26;
+    --study-a: #5cc8ff;
+    --study-b: #e59bff;
+    --study-c: #ffffff;
+    --mark-up: #c6ff3d;
+    --mark-down: #ff5cc8;
+
+    color-scheme: dark;
 }
 
 *,

@@ -28,7 +28,9 @@ const DEFAULT_STUDIES: readonly Study[] = ["volume"];
 // Fired on window when the default indicators change, so an open chart can follow.
 export const STUDIES_CHANGED = "trade-lens:studies-changed";
 
-export type Theme = "dark" | "light";
+export const THEMES = ["dark", "light", "terminal", "midnight", "paper", "contrast"] as const; // theme.css, index.html
+
+export type Theme = (typeof THEMES)[number];
 
 let account: Client | null = null; // whose account saves go to, while signed in
 
@@ -61,6 +63,7 @@ function save(name: string, value: string): void {
 
 function paintTheme(theme: Theme): void {
     document.documentElement.dataset.theme = theme;
+    document.documentElement.style.removeProperty("background"); // index.html's before-paint colour; the CSS has it now
     // The browser's toolbar follows the page colour, read back from the theme so it isn't repeated here.
     const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink").trim();
     if (ink) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", ink);
@@ -89,7 +92,7 @@ export async function syncPreferences(db: Client | null): Promise<void> {
 }
 
 export function savedTheme(): Theme {
-    return load(THEME) === "light" ? "light" : "dark";
+    return THEMES.find((t) => t === load(THEME)) ?? "dark";
 }
 
 export function applyTheme(theme: Theme): void {

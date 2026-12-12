@@ -11,21 +11,22 @@
         <link rel="manifest" href="/manifest.webmanifest" />
         <meta property="og:title" content="Trade Lens" />
         <meta property="og:description" content="Explore the markets. Discover the signals. Trade with insight." />
-        <!-- The saved theme (src/ui/settings.ts), applied before first paint so a light page never flashes dark. -->
+        <!-- The saved theme (src/ui/settings.ts), applied before first paint so the page never flashes the default.
+             The colours are each theme's --ink (src/styles/theme.css). -->
         <script>
             try {
-                if (localStorage.getItem("trade-lens:theme") === "light") {
-                    document.documentElement.dataset.theme = "light";
-                    document.querySelector('meta[name="theme-color"]').setAttribute("content", "#eef1f6");
+                const inks = { light: "#eef1f6", terminal: "#000000", midnight: "#131722", paper: "#efebe2", contrast: "#000000" };
+                const theme = localStorage.getItem("trade-lens:theme");
+                if (theme in inks) {
+                    document.documentElement.dataset.theme = theme;
+                    document.documentElement.style.background = inks[theme];
+                    document.querySelector('meta[name="theme-color"]').setAttribute("content", inks[theme]);
                 }
             } catch {}
         </script>
         <style>
             html {
                 background: #0c1420;
-            }
-            html[data-theme="light"] {
-                background: #eef1f6;
             }
         </style>
         <link rel="preconnect" href="https://fonts.googleapis.com" />

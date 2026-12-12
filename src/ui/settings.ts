@@ -18,14 +18,24 @@ import {
     savedRange,
     savedStudies,
     savedTheme,
+    THEMES,
     saveRange,
     saveStudies,
     type Theme,
 } from "./preferences";
 
-const THEME_LABELS: Record<Theme, string> = { dark: "Dark", light: "Light" };
+const THEME_LABELS: Record<Theme, string> = {
+    dark: "Dark",
+    light: "Light",
+    terminal: "Terminal",
+    midnight: "Midnight",
+    paper: "Paper",
+    contrast: "High contrast",
+};
 
 type Page = { section: HTMLElement; heading: HTMLElement };
+
+const SWATCH = ["deck", "signal", "up", "down"]; // the colours a theme's swatch shows, in order (dialog.css)
 
 // A cog: eight square teeth round a ring with a hole, drawn in currentColor on a 24-unit grid.
 function cogIcon(): SVGSVGElement {
@@ -164,8 +174,12 @@ export function settingsButton(db: Client, user: User): HTMLElement {
     );
 
     // Theme.
-    const themes = (["dark", "light"] as const).map((t) => {
+    // Each with a swatch in its own colours: panel, accent, up and down.
+    const themes = THEMES.map((t) => {
         const c = choice("radio", "theme", t, THEME_LABELS[t], savedTheme() === t);
+        c.tile.append(
+            el("span", { class: "swatch", "data-theme": t, "aria-hidden": "true" }, ...SWATCH.map(() => el("span")))
+        );
         c.input.addEventListener("change", () => {
             applyTheme(t);
             summarise();
