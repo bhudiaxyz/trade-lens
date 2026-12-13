@@ -305,7 +305,7 @@ The Yahoo provider uses Yahoo's unofficial endpoints. They're undocumented, can 
 | `v10/finance/quoteSummary` | stats, with `calendarEvents` for earnings   | a session cookie and crumb, refreshed every 30 minutes or after a 401 or 403 |
 | `v1/finance/search`        | search                                      | nothing                                                                      |
 
-It looks instruments up by `symbol_alt`, falling back to `symbol`. Symbols must match `^[A-Z0-9^.=-]{1,20}$`. Every field of Yahoo's unversioned payloads is read through small type-checking helpers (`obj`, `arr`, `str`, `num`).
+Each range maps to a bar interval (`INTERVAL`: 5-minute bars for 1D, daily from 6M to 3Y, weekly for 5Y, monthly for MAX). Yahoo's chart has no `3y` range, so 3Y asks for the last three years by `period1` and `period2` instead. It looks instruments up by `symbol_alt`, falling back to `symbol`. Symbols must match `^[A-Z0-9^.=-]{1,20}$`. Every field of Yahoo's unversioned payloads is read through small type-checking helpers (`obj`, `arr`, `str`, `num`).
 
 ### Search and adding to the catalogue
 
@@ -406,7 +406,7 @@ Charts are plain SVG built with `svg()` (`ui/charts/`). They're coloured by `--c
     - **Correlation.** A matrix of the first 12 instruments with daily bars, tinted `--study-a` for moving together and `--study-b` for apart.
     - **Breadth.** A line under the bar: how many are up today and above their 50- and 200-day averages.
     - **Export CSV.** The list's stats as a CSV download. Text starting `=`, `+`, `-`, `@`, tab or CR gets a leading `'`, so a spreadsheet doesn't run it as a formula.
-    - **Keys.** Outside a text field, `/` focuses the search, and `j` and `k` open the next and previous instrument in the current view and order (`button[data-id]` in `.list-body`). The panel adds `1` to `8` for the ranges and `c` for candles, while no dialog is open. Every shortcut is listed in the Help dialog (`SHORTCUTS` in `ui/help.ts`); a new one goes there too.
+    - **Keys.** Outside a text field, `/` focuses the search, and `j` and `k` open the next and previous instrument in the current view and order (`button[data-id]` in `.list-body`). The panel adds `1` to `9` and `0` (the number row) for the ten ranges and `c` for candles, while no dialog is open. Every shortcut is listed in the Help dialog (`SHORTCUTS` in `ui/help.ts`); a new one goes there too.
     - **Ticks.** After a refresh, a price that moved flashes green or red (`tick-up`, `tick-down`), except under `prefers-reduced-motion`.
     - **Sort.** A bar above the rows sorts them by list order, top gainers or top losers (the day's move), or strongest (relative strength); rows without a value go last. The choice holds for the session, across lists, and is re-applied after each refresh; the focused row keeps its focus.
     - **Signal tags.** A row with a signal in its last five daily bars gets a tag after the symbol: the latest signal's code and an arrow (`BB▼`, `MA▲`). The tooltip lists every one of them with its date, and screen readers get the latest in words. The tags are worked out once per list, as daily signals change once a day.

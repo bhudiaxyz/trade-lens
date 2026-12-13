@@ -1,6 +1,6 @@
 // The instrument panel: name and venue, today's price and move, a price chart over a chosen range with studies and
 // up to three comparisons, a technical summary, what followed the chart's signals, the price history and its
-// seasonality, a grid of key stats with risk from daily bars, and the user's notes and marked prices. Keys 1 to 8 pick
+// seasonality, a grid of key stats with risk from daily bars, and the user's notes and marked prices. Keys 1 to 9 and 0 pick
 // the range and c toggles candles. Data comes from the market function (src/data/market.ts); fields a source doesn't
 // have are left out.
 
@@ -358,7 +358,7 @@ export function renderInstrument(
         historyBox.replaceChildren(...(studies.has("history") ? [historyTable(d, money(d.quote.currency))] : []));
     }
 
-    // Keys for the chart, outside text fields and dialogs: 1 to 8 pick a range (1D to MAX), c switches candles.
+    // Keys for the chart, outside text fields and dialogs: 1 to 9 and 0 (the number row) pick a range (1D to MAX), c switches candles.
     addEventListener(
         "keydown",
         (event) => {
@@ -370,8 +370,8 @@ export function renderInstrument(
                 document.querySelector("dialog[open]")
             )
                 return;
-            const pick = RANGE_LABELS[Number(event.key) - 1];
-            if (pick && /^[1-8]$/.test(event.key)) {
+            const pick = RANGE_LABELS[(Number(event.key) + 9) % 10]; // 1 is the first, 0 the tenth
+            if (pick && /^[0-9]$/.test(event.key)) {
                 range = pick[0];
                 ranges.sync();
                 void load();

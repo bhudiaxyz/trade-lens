@@ -30,6 +30,8 @@ const UA = { "user-agent": "Mozilla/5.0 (compatible; TradeLens/0.1)" };
 
 const SYMBOL = /^[A-Z0-9^.=\-]{1,20}$/;
 
+const THREE_YEARS_S = 3 * 365.25 * 86_400; // Yahoo's chart has no 3y range, so 3y asks for this span by its dates
+
 const INTERVAL: Record<Range, string> = {
     "1d": "5m",
     "5d": "15m",
@@ -37,6 +39,8 @@ const INTERVAL: Record<Range, string> = {
     "6mo": "1d",
     ytd: "1d",
     "1y": "1d",
+    "2y": "1d",
+    "3y": "1d",
     "5y": "1wk",
     max: "1mo",
 };
@@ -64,7 +68,10 @@ export const yahoo: MarketProvider = {
     },
 
     async chart(symbol: string, range: Range) {
-        const url = `${CHART}${encodeURIComponent(symbol)}?range=${range}&interval=${INTERVAL[range]}&includePrePost=false&events=div%7Csplit`;
+        const now = Date.now() / 1000;
+        const span =
+            range === "3y" ? `period1=${Math.round(now - THREE_YEARS_S)}&period2=${Math.round(now)}` : `range=${range}`;
+        const url = `${CHART}${encodeURIComponent(symbol)}?${span}&interval=${INTERVAL[range]}&includePrePost=false&events=div%7Csplit`;
         const res = await fetch(url, { headers: UA });
         if (!res.ok) {
             await res.body?.cancel();
@@ -80,7 +87,6 @@ export const yahoo: MarketProvider = {
         const times = t as number[];
         const period = obj(obj(m.currentTradingPeriod).regular);
         const [start, end] = [num(period.start), num(period.end)];
-        const now = Date.now() / 1000;
         const column = (name: string) => {
             const values = arr(q[name]);
             return times.map((_, i) => num(values[i]));

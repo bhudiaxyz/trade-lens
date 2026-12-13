@@ -10,6 +10,8 @@ export const RANGE_LABELS: readonly [Range, string][] = [
     ["6mo", "6M"],
     ["ytd", "YTD"],
     ["1y", "1Y"],
+    ["2y", "2Y"],
+    ["3y", "3Y"],
     ["5y", "5Y"],
     ["max", "MAX"],
 ];

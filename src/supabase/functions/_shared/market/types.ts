@@ -8,7 +8,7 @@ export const SEARCH_MAX = 50; // characters in a search query
 
 export const QUOTE_TTL_MS = 60_000;
 
-export type Range = "1d" | "5d" | "1mo" | "6mo" | "ytd" | "1y" | "5y" | "max";
+export type Range = "1d" | "5d" | "1mo" | "6mo" | "ytd" | "1y" | "2y" | "3y" | "5y" | "max";
 
 // How the app identifies an instrument (trade_lens.instrument); each provider maps it to its own symbol.
 export interface InstrumentRef {
@@ -105,4 +105,4 @@ export interface SearchResponse {
     results: Found[];
 }
 
-export const RANGES: readonly Range[] = ["1d", "5d", "1mo", "6mo", "ytd", "1y", "5y", "max"];
+export const RANGES: readonly Range[] = ["1d", "5d", "1mo", "6mo", "ytd", "1y", "2y", "3y", "5y", "max"];

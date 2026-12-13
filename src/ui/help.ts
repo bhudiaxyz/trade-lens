@@ -18,7 +18,7 @@ const SHORTCUTS: [string, [string[], string][]][] = [
     [
         "On an instrument's chart",
         [
-            [["1", "to", "8"], `Range: ${RANGE_LABELS.map(([, label]) => label).join(", ")}`],
+            [["1", "to", "9", "then", "0"], `Range: ${RANGE_LABELS.map(([, label]) => label).join(", ")}`],
             [["c"], "Candles on or off"],
         ],
     ],
