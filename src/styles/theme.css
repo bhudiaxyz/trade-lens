@@ -30,6 +30,8 @@
     --study-a: #5aa9ff; /* indicator lines: clear of amber (actions) and green and red (direction) */
     --study-b: #b78cff;
     --study-c: #e8e1c8;
+    --compare-b: #4fd1e0; /* the second and third comparisons; the first is --text */
+    --compare-c: #e0a96d;
     --mark-up: #a3e05a; /* signal markers: a different green and red from the price line's, so they show on it */
     --mark-down: #ff5c8a;
 
@@ -81,6 +83,8 @@
     --study-a: #1f6fd1;
     --study-b: #7c46d0;
     --study-c: #4a4f5c;
+    --compare-b: #0e7490;
+    --compare-c: #9a5b13;
     --mark-up: #4c8a0f;
     --mark-down: #c0124a;
 
@@ -113,6 +117,8 @@
     --study-a: #4aa8ff;
     --study-b: #c792ea;
     --study-c: #e0e0e0;
+    --compare-b: #4fd1e0;
+    --compare-c: #f0f0a0;
     --mark-up: #b6f35c;
     --mark-down: #ff5ca8;
 
@@ -145,6 +151,8 @@
     --study-a: #f5a623;
     --study-b: #c77dff;
     --study-c: #e0e3eb;
+    --compare-b: #90caf9;
+    --compare-c: #ffe082;
     --mark-up: #9ccc65;
     --mark-down: #ff4081;
 
@@ -177,6 +185,8 @@
     --study-a: #1d4ed8;
     --study-b: #7e22ce;
     --study-c: #57534e;
+    --compare-b: #0e7490;
+    --compare-c: #a16207;
     --mark-up: #4d7c0f;
     --mark-down: #be185d;
 
@@ -209,6 +219,8 @@
     --study-a: #5cc8ff;
     --study-b: #e59bff;
     --study-c: #ffffff;
+    --compare-b: #00ffff;
+    --compare-c: #ff9e5c;
     --mark-up: #c6ff3d;
     --mark-down: #ff5cc8;
 

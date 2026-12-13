@@ -4,8 +4,8 @@
 -- Run in the Supabase SQL editor after db/schema.sql (and again after re-running it: schema.sql revokes anon's
 -- access). Re-runnable; it doesn't touch rows.
 -- What it allows: SELECT on trade_lens.instrument and on the active catalogue watchlists and their items, as signed-in
--- users see them. Nothing else: user_profile, user_preference, watchlist and watchlist_item stay private, readable and
--- writable only by their signed-in user (db/schema.sql), and anon can't write the catalogue.
+-- users see them. Nothing else: user_profile, user_preference, watchlist, watchlist_item and user_annotation stay
+-- private, readable and writable only by their signed-in user (db/schema.sql), and anon can't write the catalogue.
 
 BEGIN;
 
@@ -27,12 +27,13 @@ CREATE POLICY "public read" ON trade_lens.catalogue_watchlist_item FOR SELECT TO
 
 -- Watchlists, profiles and preferences are never public; only available to the signed-in user
 REVOKE ALL ON trade_lens.user_profile, trade_lens.user_preference,
-    trade_lens.watchlist, trade_lens.watchlist_item
+    trade_lens.watchlist, trade_lens.watchlist_item, trade_lens.user_annotation
     FROM anon;
 DROP POLICY IF EXISTS "public read" ON trade_lens.user_profile;
 DROP POLICY IF EXISTS "public read" ON trade_lens.user_preference;
 DROP POLICY IF EXISTS "public read" ON trade_lens.watchlist;
 DROP POLICY IF EXISTS "public read" ON trade_lens.watchlist_item;
+DROP POLICY IF EXISTS "public read" ON trade_lens.user_annotation;
 
 COMMIT;
 

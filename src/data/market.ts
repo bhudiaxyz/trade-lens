@@ -10,6 +10,7 @@ import {
     type Found,
     type InstrumentRef,
     MAX_INSTRUMENTS,
+    type MarketEvent,
     type MarketRequest,
     type Quote,
     QUOTE_TTL_MS,
@@ -21,7 +22,7 @@ import {
     type Stats,
 } from "../supabase/functions/_shared/market/types";
 
-export type { DetailResponse, Found, Quote, Range, Series, Stats };
+export type { DetailResponse, Found, MarketEvent, Quote, Range, Series, Stats };
 
 export { QUOTE_TTL_MS };
 

@@ -9,30 +9,37 @@ export const PERIODS = {
     macd: { fast: 12, slow: 26, signal: 9 },
     bollinger: { n: 20, k: 2 },
     volatility: 20,
+    atr: 14,
+    smaLong: 200, // the long-term trend, for a list's breadth
 } as const;
 
-export const RSI_BANDS = [30, 70] as const;
-// oversold, overbought
+export const RSI_BANDS = [30, 70] as const; // oversold, overbought
 
-export const DAY_S = 86_400;
-// seconds in a day
+export const DAY_S = 86_400; // seconds in a day
+
 const TRADING_DAYS = 252;
 
-const INTRADAY_GAP = 0.9;
+const INTRADAY_GAP = 0.9; // bars closer than this many days, on average, are intraday (daily bars skip weekends)
+
+const PIVOT_BARS = 5; // a swing high or low is beyond this many bars either side of it
+
+const LEVEL_BAND = 0.015; // swings within this share of each other's price make one level
+
+const LEVEL_TOUCHES = 2; // the fewest swings that make a level
+
 export type Line = (number | null)[];
 
 function stdev(values: number[], mean: number, divisor = values.length): number {
     return Math.sqrt(values.reduce((a, v) => a + (v - mean) ** 2, 0) / divisor);
 }
-// bars closer than this many days, on average, are intraday (daily bars skip weekends)
 
-// Bars per year, for annualising volatility: intraday bars by how many fall in a trading day, longer bars by the
-// span they cover.
 // Whether bars are shorter than a day: by their average spacing, so a gap (a weekend, a holiday) doesn't decide it.
 export function isIntraday(times: number[]): boolean {
     return times.length > 1 && (times[times.length - 1] - times[0]) / (times.length - 1) < DAY_S * INTRADAY_GAP;
 }
 
+// Bars per year, for annualising volatility: intraday bars by how many fall in a trading day, longer bars by the
+// span they cover.
 export function barsPerYear(times: number[]): number {
     if (times.length < 2) return TRADING_DAYS;
     if (isIntraday(times)) {
@@ -149,4 +156,43 @@ export function rebase(
     const from = base >= 0 ? raw[base] : null;
     const line = raw.map((v) => (v == null || from == null ? null : (closes[base] * v) / from));
     return { line, base: Math.max(0, base) };
+}
+
+// Wilder's average true range: the n-bar average of each bar's whole range, counting a gap from the close before.
+export function atr(highs: number[], lows: number[], closes: number[], n: number = PERIODS.atr): Line {
+    let avg = 0;
+    return closes.map((_, i) => {
+        const range =
+            i === 0 ? highs[0] - lows[0] : Math.max(highs[i], closes[i - 1]) - Math.min(lows[i], closes[i - 1]);
+        if (i < n) {
+            avg += range / n;
+            return i === n - 1 ? avg : null;
+        }
+        avg = (avg * (n - 1) + range) / n;
+        return avg;
+    });
+}
+
+// Support and resistance: prices where swing highs and lows cluster (within LEVEL_BAND of the cluster's average), at
+// least LEVEL_TOUCHES of them, the most touched first; at most `count`.
+export function levels(highs: number[], lows: number[], count: number): { price: number; touches: number }[] {
+    const swings: number[] = [];
+    for (let i = PIVOT_BARS; i < highs.length - PIVOT_BARS; i++) {
+        const around = (a: number[]) => a.slice(i - PIVOT_BARS, i + PIVOT_BARS + 1);
+        if (highs[i] === Math.max(...around(highs))) swings.push(highs[i]);
+        if (lows[i] === Math.min(...around(lows))) swings.push(lows[i]);
+    }
+    const clusters: { sum: number; touches: number }[] = [];
+    for (const p of swings.sort((a, b) => a - b)) {
+        const last = clusters[clusters.length - 1];
+        if (last && p <= (last.sum / last.touches) * (1 + LEVEL_BAND)) {
+            last.sum += p;
+            last.touches++;
+        } else clusters.push({ sum: p, touches: 1 });
+    }
+    return clusters
+        .filter((c) => c.touches >= LEVEL_TOUCHES)
+        .sort((a, b) => b.touches - a.touches)
+        .slice(0, count)
+        .map((c) => ({ price: c.sum / c.touches, touches: c.touches }));
 }

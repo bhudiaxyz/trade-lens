@@ -8,7 +8,7 @@ The database holds:
 
 - a shared instrument catalogue;
 - curated market lists that everyone can see;
-- each user's private profile, preferences and watchlists.
+- each user's private profile, preferences, watchlists and annotations (notes and marked prices).
 
 Row-level security in `db/schema.sql` is the security boundary: the browser ships only the public anon key.
 
@@ -59,8 +59,8 @@ src/
     theme.css             colour variables for every theme, base elements (section 8)
     components.css        shared controls: fields and selects, buttons, toggles, hints, choice menus; wordmark, emblem
     sign-in.css           signed-out screen
-    workspace.css         top bar, watchlist rail, list, quote rows, direction colours
-    instrument.css        instrument panel, chart card, studies, range bars, history, stats
+    workspace.css         top bar, index ticker, watchlist rail, list views, quote rows, direction colours
+    instrument.css        instrument panel, chart card, studies, comparisons, track record, history, stats, notes
     layout.css            breakpoints for the signed-in view (1180 px, 760 px)
     dialog.css            Settings and the ask() dialogs
   core/
@@ -71,10 +71,13 @@ src/
     user-profile.ts       the signed-in user's name
     user-preferences.ts   the signed-in user's saved preferences
     watchlists.ts         own and curated watchlists, catalogue search, adding a provider's find
+    annotations.ts        the signed-in user's notes and marked prices on an instrument
     market.ts             prices, stats and search through the market function, with a one-minute cache
   analysis/               pure maths, no DOM
-    indicators.ts         moving averages, Bollinger Bands, RSI, MACD, volatility; intraday test, benchmark rebase
-    signals.ts            crosses of those indicators, and volume spikes
+    indicators.ts         moving averages, Bollinger Bands, RSI, MACD, volatility, ATR, support and resistance;
+                          intraday test, benchmark rebase
+    signals.ts            crosses of those indicators, volume spikes and gaps
+    performance.ts        period returns, correlation of daily moves, signals' track record
   ui/                     builds the DOM
     dom.ts                el() and svg() builders; button(), statusLine(), toggles(); error messages
     format.ts             price, currency, percent, number and date formatting
@@ -83,18 +86,22 @@ src/
     settings.ts           the Settings button and dialog
     sign-in.ts            signed-out screen and its backdrop; signed-in top bar
     emblem.ts             emblem and wordmark
-    watchlists.ts         signed-in view: watchlist rail, list actions, the signals screener
+    watchlists.ts         signed-in view: watchlist rail, list actions, the screener, j and k
+    ticker.ts             the index quotes strip across the top
     instrument-search.ts  the search above a watchlist: catalogue, then the provider; Add
     url.ts                the open list and instrument in the URL and title
-    quote-rows.ts         a watchlist's quote rows, and filling in their prices
-    instrument.ts         instrument panel: quote, chart, range and study toggles, Compare with
-    instrument-tables.ts  the panel's stats grid and history table
+    quote-rows.ts         a watchlist's quote rows and view switch, filling in their prices and daily bars
+    list-views.ts         Returns, Heatmap and Correlation views; breadth; CSV export
+    instrument.ts         instrument panel: quote, chart, range and study toggles, Compare with, risk
+    instrument-tables.ts  the panel's range bars, stats grid, history table and signal track record
+    instrument-notes.ts   the panel's notes card: the user's note and marked prices
     choice-menu.ts        a searchable popover list behind a button (Compare with, Settings' default comparison)
     chart-options.ts      chart ranges and studies, and their labels
     charts/
       shared.ts           geometry (W, LEFT, RIGHT, TOP) and helpers shared by the charts
       sparkline.ts        watchlist-row sparkline and move badge
-      price.ts            price chart, with volume, moving averages, Bollinger Bands, signals, benchmark
+      price.ts            price chart, with volume, moving averages, Bollinger Bands, levels, signals, events,
+                          comparisons and marked prices
       panes.ts            RSI, MACD and volatility panes
   supabase/               Supabase CLI workdir (Deno, not part of the Vite build)
     functions/
@@ -123,6 +130,10 @@ public/                   icon.svg, rendered PNG icons, manifest.webmanifest
     | `MAX_INSTRUMENTS`, `QUOTE_TTL_MS`, `SEARCH_MAX` | `_shared/market/types.ts` | the function and the browser                              |
     | `WATCHLIST_NAME_MAX`                            | `data/watchlists.ts`      | matches the schema's CHECK                                |
     | `PROFILE_NAME_MAX`                              | `data/user-profile.ts`    | matches the schema's CHECK                                |
+    | `NOTE_MAX`, `LEVELS_MAX`                        | `data/annotations.ts`     | match the schema's CHECKs                                 |
+    | `QUARTER_BARS`, `AHEAD_BARS`                    | `analysis/performance.ts` | relative strength, correlation, the track record          |
+    | `DAILY_RANGE`, `RECENT_BARS`                    | `ui/quote-rows.ts`        | the rows, the screener and the panel's risk rows          |
+    | `COMPARE_CLASSES`                               | `ui/charts/price.ts`      | the chart's comparison lines and the panel's chips        |
     | `PERIODS`                                       | `analysis/indicators.ts`  | the maths and the chart labels                            |
     | `DAY_S`, `isIntraday()`                         | `analysis/indicators.ts`  | see below                                                 |
     | `W`, `LEFT`, `RIGHT`, `TOP`                     | `ui/charts/shared.ts`     | the price chart and its panes, so their time axes line up |
@@ -216,6 +227,10 @@ Run order:
     - Timestamps are kept as for the profile.
 - **`watchlist`**: a user's named group, with names unique per user. `user_id` defaults to `auth.uid()` and references `user_profile`, so deleting an account removes its watchlists.
 - **`watchlist_item`**: an instrument in a user's watchlist. Removing an instrument from a list deletes only this row. Deleting the watchlist removes its items.
+- **`user_annotation`**: one row per `(user_id, instrument_id)`, made the first time the user saves a note or marks a price.
+    - `note` is up to 2,000 characters (`''` when empty); `price_levels` is a `NUMERIC[]` of up to 10 prices drawn on the instrument's chart.
+    - It's never deleted by the user (an empty note and no prices clear it), and goes with the account or the instrument. Timestamps are kept as for the profile.
+    - It's a new table, so `schema.sql` creates it on an existing database too; `migration.sql` doesn't change.
 
 ### Access
 
@@ -227,11 +242,12 @@ Run order:
 | `user_preference`                                 | none                                         | own rows: read, set a value              | everything (but the timestamps stay the database's) |
 | `watchlist`                                       | none                                         | own rows: read, create, rename, delete   | everything                                          |
 | `watchlist_item`                                  | none                                         | own watchlists' items: read, add, remove | everything                                          |
+| `user_annotation`                                 | none                                         | own rows: read, add, set note and prices | everything (but the timestamps stay the database's) |
 
 - **Refused writes.** A write the policies refuse fails with error `42501` on insert. Updates and deletes of other users' rows succeed with 0 rows.
 - **No moves.** Items have no update grant, so they can't be moved between watchlists.
 - **Profiles.** A signed-in user can't delete a profile, give it to another user, or set its timestamps.
-- **No upsert for preferences.** `user_preference` grants `UPDATE (preference_value)` only. PostgREST's upsert also sets `preference` in its `ON CONFLICT DO UPDATE`, so it's refused. `savePreference` updates first, then inserts if nothing was updated.
+- **No upsert for preferences or annotations.** `user_preference` grants `UPDATE (preference_value)` only, and `user_annotation` `UPDATE (note, price_levels)`. PostgREST's upsert also sets the key columns in its `ON CONFLICT DO UPDATE`, so it's refused. `savePreference` and `saveAnnotation` update first, then insert if nothing was updated.
 - **Catalogue edits.** A signed-in user can add a missing instrument (section 5), but only the service role can correct or delete one.
 
 ### Changing the schema
@@ -261,8 +277,8 @@ Run order:
 
 It takes a POST with one of:
 
-- **`{ instruments: InstrumentRef[], range? }`** (at most `MAX_INSTRUMENTS`, 50). Returns today's quote and the series for `range` (default 1d) for each, or `null` where the source has nothing. The watchlist rows use it twice: 1d for the prices and sparklines, and 6mo once per list (with the benchmark index) for the signal tags and relative strength. The screener uses the 6mo request too. Series carry `o`, `h` and `l` (open, high, low) for candles; a function deployed before they were added leaves them out, and the chart then draws its line. A function deployed before `range` was accepted ignores it and answers with 1-day series; the rows then skip the tags rather than read signals off intraday bars.
-- **`{ instrument: InstrumentRef, range }`**. Returns today's quote, the series for `range` (1d, 5d, 1mo, 6mo, ytd, 1y, 5y, max) and stats. The instrument panel uses it.
+- **`{ instruments: InstrumentRef[], range? }`** (at most `MAX_INSTRUMENTS`, 50). Returns today's quote and the series for `range` (default 1d) for each, or `null` where the source has nothing. The watchlist rows use it twice: 1d for the prices and sparklines, and `DAILY_RANGE` (1y) once per list (with the benchmark index) for the signal tags, relative strength, period returns, breadth and correlation. The screener and the panel's risk rows use the 1y request too, so it's often cached. Series carry `o`, `h` and `l` (open, high, low) for candles and gaps, and `events` (dividends with their amount, splits with their ratio). A function deployed before these were added leaves them out: the chart then draws its line, and finds no gaps or events. The index ticker uses a 1d request for the catalogue's first 12 indices. A function deployed before `range` was accepted ignores it and answers with 1-day series; the rows then skip the tags rather than read signals off intraday bars.
+- **`{ instrument: InstrumentRef, range }`**. Returns today's quote, the series for `range` (1d, 5d, 1mo, 6mo, ytd, 1y, 5y, max) and stats, including the next earnings date (`earningsDate`, left out by an older function). The instrument panel uses it, for the instrument and each comparison.
 - **`{ search: string }`** (1 to `SEARCH_MAX`, 50, characters). Returns the provider's matches as `Found` rows (symbol, name, exchange, kind). The watchlist search uses it when the catalogue has nothing.
 
 Any request can name a `provider`; the default is the `MARKET_PROVIDER` secret, else `yahoo`. Upstream calls run at most 8 at a time. Responses are cached per function instance for `QUOTE_TTL_MS` (60 seconds), and `data/market.ts` caches quotes in the browser for the same time.
@@ -280,11 +296,11 @@ To add a provider (Google Finance, say), write `_shared/market/<name>.ts` and ad
 
 The Yahoo provider uses Yahoo's unofficial endpoints. They're undocumented, can change or rate-limit without notice, and aren't licensed for redistribution.
 
-| Endpoint                   | Used for          | Needs                                                                        |
-| -------------------------- | ----------------- | ---------------------------------------------------------------------------- |
-| `v8/finance/chart`         | quotes and series | nothing                                                                      |
-| `v10/finance/quoteSummary` | stats             | a session cookie and crumb, refreshed every 30 minutes or after a 401 or 403 |
-| `v1/finance/search`        | search            | nothing                                                                      |
+| Endpoint                   | Used for                                    | Needs                                                                        |
+| -------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------- |
+| `v8/finance/chart`         | quotes and series, with `events=div\|split` | nothing                                                                      |
+| `v10/finance/quoteSummary` | stats, with `calendarEvents` for earnings   | a session cookie and crumb, refreshed every 30 minutes or after a 401 or 403 |
+| `v1/finance/search`        | search                                      | nothing                                                                      |
 
 It looks instruments up by `symbol_alt`, falling back to `symbol`. Symbols must match `^[A-Z0-9^.=-]{1,20}$`. Every field of Yahoo's unversioned payloads is read through small type-checking helpers (`obj`, `arr`, `str`, `num`).
 
@@ -314,6 +330,9 @@ The search box above one of the user's own lists searches as you type, `SEARCH_D
 | RSI             | Wilder's, 14 bars                                                                                                                                                                      |
 | MACD            | 12- and 26-bar EMAs, a 9-bar signal line and a histogram; each EMA is seeded with its period's simple average                                                                          |
 | Volatility      | the 20-bar sample standard deviation of log returns, annualised in percent: √(bars per trading day × 252) for intraday bars, √(bars per year) from the time they cover for longer ones |
+| ATR             | Wilder's average true range, 14 bars: each bar's high to low, stretched to the close before when it gapped                                                                             |
+| Levels          | support and resistance: swing highs and lows (beyond the 5 bars either side) within 1.5% of each other make a level, at least 2 of them, the most touched first                        |
+| SMA 200         | for a list's breadth only (above or below the long-term average)                                                                                                                       |
 
 They were checked against StockCharts' worked RSI example (70.53) and against cases with known answers (flat and steadily rising prices). That check isn't in the repo.
 
@@ -324,14 +343,23 @@ They were checked against StockCharts' worked RSI example (70.53) and against ca
 - **RSI** going above 70 (overbought) or below 30 (oversold). Coming back out isn't a signal.
 - **Bollinger Bands:** a close going above the upper band or below the lower one. Coming back inside isn't a signal.
 - **Volume** at least 2× its average over the 20 bars before. Up or down is judged by that bar's close against the one before.
+- **Gaps:** an open at least 1% (`GAP_MIN`) above the bar before's high, or below its low. Only where the source sends opens, highs and lows; with closes alone (`points()` fills them in) there would be false gaps.
 
 A cross needs the two sides to have differed before: a line that sits exactly on the other, then leaves it, doesn't count. These were checked against series with known answers: a slide then a rally gives one golden cross; a rise then a fall gives RSI into overbought once and no signal on the way back. That check isn't in the repo either.
+
+`src/analysis/performance.ts` works over daily bars:
+
+- **`periodReturn()`**: the move from the last close at or before the period's start (1W, 1M, 3M, 1Y back by the calendar; YTD from last year's last close) to the latest. Bars may start up to 7 days after the period's start, as a 1y range does; otherwise it's null.
+- **`correlation()`**: Pearson correlation of two instruments' daily moves over their last 63 shared days, matched by UTC day; null under 20.
+- **`trackRecord()`**: for each kind and direction of signal, the move 20 bars (`AHEAD_BARS`) after each one that far back: how many, the median and the share that ended higher. Over the chart's bars only; the panel says it isn't a forecast.
+
+These and the new indicators were checked against cases with known answers (a steady rise for the returns, a wave and its mirror for correlation, constant-width bars for ATR, a sawtooth for levels, a made-up gap). That check isn't in the repo.
 
 `rebase()` puts an index onto the instrument's first close. Each bar takes the index's latest close at or before it, matched by UTC day for daily and longer bars, since markets open at different hours.
 
 ## 7. Rendering
 
-Charts are plain SVG built with `svg()` (`ui/charts/`). They're coloured by `--chart-up` and `--chart-down`; indicator lines use `--study-a`, `--study-b` and `--study-c`, which keep clear of amber, green and red.
+Charts are plain SVG built with `svg()` (`ui/charts/`). They're coloured by `--chart-up` and `--chart-down`; indicator lines use `--study-a`, `--study-b` and `--study-c`, which keep clear of amber, green and red, and the second and third comparisons `--compare-b` and `--compare-c` (the first is `--text`).
 
 - **Sparkline.** Each watchlist row has one: today's closes, with a dotted line at the previous close.
 - **Price chart.** Closes with a faded area, or candlesticks (the **Candles** toggle: a wick from low to high and a body from open to close, green where it closed at or above the open), with price gridlines and time labels suited to the range.
@@ -339,6 +367,9 @@ Charts are plain SVG built with `svg()` (`ui/charts/`). They're coloured by `--c
     - **Colour.** Over 1D the line is coloured by the move since yesterday's close; over any other range, by the move across the range.
     - **Price labels.** They sit in the left margin (`LEFT`, 64 px of an 800-unit-wide chart) in 12 px type, right-aligned. They show only as many decimals as the gridline step needs, up to 4. So a chart in the thousands reads "¥3,500" and a penny stock "$0.125".
     - **Studies.** Volume bars, moving averages and Bollinger Bands are drawn on the chart when switched on, with a legend in the top left.
+    - **Support & resistance.** The three most touched levels from the chart's own swings, as dashed lines labelled with their price and touches.
+    - **Marked prices.** The user's prices (`instrument-notes.ts`) as dotted lines labelled "Yours". Their labels are placed first; a level's label that would overlap one is left off. Lines outside the chart's scale aren't drawn, so a far-off price doesn't squash the chart.
+    - **Dividends.** A D (dividend) or S (split) above the plot's bottom on the bar of the event, with the amount or ratio in the hover readout.
     - **Panes.** RSI, MACD and volatility each get a pane underneath, with the same side margins so the time axes line up.
 - **Signals.** With Signals on, each signal is a triangle at its bar: ▲ under the line for an upward cross, ▼ over it for a downward one. They use `--mark-up` and `--mark-down`, a green and a red that differ from the price line's, outlined in the panel colour so they show on it.
 - **Hover.** Hovering over the price chart or a pane (or dragging sideways on a phone) marks the nearest bar with a dashed line and a dot on each line. Its values show in the top-right corner, coloured and ordered like the legend:
@@ -347,29 +378,39 @@ Charts are plain SVG built with `svg()` (`ui/charts/`). They're coloured by `--c
     - **Pane values:** the pane's lines.
     - **Signals and warm-up.** A second line names any signal on the bar. Values still warming up show "—".
     - **Code.** `hoverReadout` in `ui/charts/shared.ts` draws the readout for every chart. `linkHover` passes the pointer to every chart in the panel, so the price chart and its panes mark the same bar together.
-- **Benchmark.** "Compare with" draws an index on the price chart as a dashed line, rebased to the instrument's first close.
-    - On one axis, the gap between the lines is the relative performance, and the hover readout gives both moves since the start.
-    - The benchmark is fetched with each load and refresh; if it fails, the chart carries on without it.
+- **Comparisons.** "Compare with" draws up to three instruments (`COMPARE_CLASSES`) on the price chart as dashed lines, each rebased to the instrument's first close.
+    - On one axis, the gap between the lines is the relative performance, and the hover readout gives each move since the start.
+    - Each is fetched once per range, and again on each refresh; one that fails is left off the chart.
 
 ## 8. UI
 
 - **Screens.**
     - **Signed out:** the splash (`ui/sign-in.ts`) with the title and the email and password sign-in centred on it. The backdrop is a candlestick chart drawn as SVG from a seeded random walk (`rng` in `core/math.ts`), so it's the same every load and needs no image file.
-    - **Signed in:** a top bar (wordmark, then the Settings cog and Sign out on the right) and a rail down the side with two groups. **Watchlists** holds the user's own lists, with **Create** at the bottom; **Screens** holds **Recent signals**; **Market lists** holds the curated ones, in their `sort_order`. Under 760 px the rail becomes a tab strip.
+    - **Signed in:** a top bar (wordmark, then the Settings cog and Sign out on the right) and a rail down the side with two groups. Above the rail and the list, a strip of index quotes (`ui/ticker.ts`) shows each index's price, day's move and a dot for whether its market is open, refreshed with the rows. **Watchlists** holds the user's own lists, with **Create** at the bottom; **Screens** holds the **Screener**; **Market lists** holds the curated ones, in their `sort_order`. Under 760 px the rail becomes a tab strip.
     - **Lists.** A user's list shows the search box and **Rename** and **Delete** above its quote rows. A market list is read only: no search, no actions and no **×** on its rows.
 - **Quote rows.** `ui/quote-rows.ts`. Each row shows the symbol and name, today's sparkline, the price and the day's move. Prices refresh every minute while the tab is visible.
+    - **Views.** A bar above the list switches between **Quotes** (the rows), **Returns**, **Heatmap** and **Correlation** (`ui/list-views.ts`). The quote rows stay one element across views, so they keep filling; the other views are rebuilt from each row's `RowStat` (price, move, period returns, relative strength, daily bars, latest signal) after each fill. The view, the returns table's sort and the heatmap's period hold for the session, across lists.
+    - **Returns.** 1D (from the quote) and 1W to 1Y (`periodReturn()`), sorted by a column's heading button (`aria-sort`); the symbol column stays put when it scrolls sideways.
+    - **Heatmap.** A tile per instrument, biggest gain first, tinted with `color-mix()` of `--up` or `--down` by the move's size against `HEAT_FULL` for the period (3% for a day, 40% for a year).
+    - **Correlation.** A matrix of the first 12 instruments with daily bars, tinted `--study-a` for moving together and `--study-b` for apart.
+    - **Breadth.** A line under the bar: how many are up today and above their 50- and 200-day averages.
+    - **Export CSV.** The list's stats as a CSV download. Text starting `=`, `+`, `-`, `@`, tab or CR gets a leading `'`, so a spreadsheet doesn't run it as a formula.
+    - **j and k.** Outside a text field, `j` and `k` open the next and previous instrument in the current view and order (`button[data-id]` in `.list-body`).
     - **Ticks.** After a refresh, a price that moved flashes green or red (`tick-up`, `tick-down`), except under `prefers-reduced-motion`.
     - **Sort.** A bar above the rows sorts them by list order, top gainers or top losers (the day's move; rows without one go last). The choice holds for the session, across lists, and is re-applied after each refresh; the focused row keeps its focus.
     - **Signal tags.** A row with a signal in its last five daily bars gets a tag after the symbol: the latest signal's code and an arrow (`BB▼`, `MA▲`). The tooltip lists every one of them with its date, and screen readers get the latest in words. The tags are worked out once per list, as daily signals change once a day.
     - **Relative strength.** Under the move, each row shows its move over the last 63 daily bars (about three months) against the benchmark's over the same days, as a percentage ahead or behind: `(1 + instrument move) / (1 + benchmark move) - 1`, with the benchmark matched by day as in `rebase()`. The benchmark is Settings' default comparison, else the S&P 500 (`SPX`) if the catalogue has it; the index itself gets none.
-- **Recent signals.** A read-only screen (`?list=signals`) of every instrument in the user's own watchlists, each once, with a signal in its last `RECENT_BARS` (5) daily bars, the latest signal first. It's worked out when the screen opens (`scan()` in `ui/watchlists.ts`, through `recentSignals()` in `ui/quote-rows.ts`, which the row tags use too), and again after any change to the lists. Its rows are ordinary quote rows, so they carry the tags, relative strength and the instrument panel.
+- **Screener.** A read-only screen (`?list=signals`) of every instrument in the user's own watchlists, each once, with a signal in its last `RECENT_BARS` (5) daily bars or a price within 2% (`NEAR_52W`) of its 52-week high or low, the latest signal first. Toggles above it pick screens (each signal kind, near a 52-week high, near a 52-week low); with none on it shows every hit, and the choice holds for the session. It's worked out when the screen opens (`scan()` in `ui/watchlists.ts`, through `recentSignals()` in `ui/quote-rows.ts`, which the row tags use too), and again after any change to the lists. Its rows are ordinary quote rows, so they carry the tags, relative strength and the instrument panel.
 - **Instrument panel.** `ui/instrument.ts`. Choosing a row opens the panel beside the rows, or in their place at 1180 px and under.
     - **Contents.** The panel shows the price and move, a chart with range buttons and study toggles, range bars (where the price sits between the day's and the 52-week low and high, `rangeBars()` in `ui/instrument-tables.ts`) and the stats the source has. The History toggle adds a table of the range's bars, newest first: close, change and volume.
+    - **Track record.** With Signals on, a table under the chart of each kind of signal on it: how often, the median move 20 bars later and how often it ended higher (`trackTable()`).
+    - **Risk.** The stats end with the 14-day average true range, it as a share of the price, and a stop 2 ATRs under the last close (`STOP_ATR`), from the daily bars whatever the chart's range.
+    - **Notes.** `ui/instrument-notes.ts`: the user's note, saved 800 ms after typing stops and on blur, and marked prices (up to 10), added with **Mark price** and removed with ×, each saved at once to `user_annotation`. The chart redraws with them.
     - **Refresh.** An open panel refreshes its quote and chart every minute, quietly: the chart isn't dimmed, and a failed refresh leaves the last prices up.
-- **Compare with.** `choiceMenu()` in `ui/choice-menu.ts` is a button styled like **Rename** that opens a popover list, following the ARIA combobox and listbox pattern. Settings uses the same menu for the default comparison, styled there like its select.
+- **Compare with.** `choiceMenu()` in `ui/choice-menu.ts` is a button styled like **Rename** that opens a popover list, following the ARIA combobox and listbox pattern. On the chart it offers the catalogue's indices, then the list's other instruments; a pick adds a chip (keyed by its line's colour, with × to remove it), and the button turns to "Add…" and is disabled at three. Settings uses the same menu for the default comparison, styled there like its select.
     - **The popover.** The list is a native `popover`, so light dismiss and Escape come from the browser. It opens below the button, or above when there's more room, and follows it on scroll and resize, clamped to the visible area (`visualViewport`). With a mouse it closes when the button scrolls out of view. On touch (`pointer: coarse`) it never closes by itself and doesn't focus the search box on opening, because the on-screen keyboard resizes the view and covers the button.
     - **Keyboard.** Typing a letter on the button opens the list and starts the search. Text in the search field filters the indices by symbol or name. ↑ and ↓ move the active option (`aria-activedescendant`), Enter picks it, and Tab closes the list.
-    - **Default.** A chart opens compared with the default from Settings > Charts (`chart-compare`); a choice on the chart is for that view only.
+    - **Default.** A chart opens compared with the default index from Settings > Charts (`chart-compare`); choices on the chart are for that view only.
 - **Settings.** `ui/settings.ts` is a native `<dialog>`. `showModal()` traps focus, closes on Escape and returns focus to the cog.
     - **Menu.** It shows who is signed in (name and email) and a row for each page with its current value: **Account** (the name, or "Add your name"), **Theme** (its name) and **Charts** (the default range, style and indicators, and comparison, e.g. "1Y · Candles, Volume · vs UKX").
     - **Navigation.** Choosing a row shows its page and focuses its heading. "← Settings" goes back and focuses the row again. Closing the dialog leaves it on the menu for next time.

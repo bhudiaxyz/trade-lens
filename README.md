@@ -7,17 +7,19 @@ Trade Lens is a stock market trading and analysis tool. Keep the stocks, indices
 ## Highlights
 
 - **Watchlists.** Make your own named lists, or browse the ready-made market lists (world indices, US technology, UK and European equities, ETFs, commodities, FX, crypto and more).
-- **Live prices.** Each row shows the price, today's move and a sparkline, refreshed every minute. A price flashes green or red when it ticks, and a list can be sorted by its top gainers or losers. Each row also shows its relative strength: how it has done over three months against an index.
+- **Live prices.** Each row shows the price, today's move and a sparkline, refreshed every minute. A price flashes green or red when it ticks, and a list can be sorted by its top gainers or losers. Each row also shows its relative strength: how it has done over three months against an index. An index strip across the top shows the markets at a glance, and whether each is open.
+- **Four views of a list.** **Quotes** (the rows), **Returns** (1D, 1W, 1M, 3M, YTD and 1Y, sortable), **Heatmap** (tiles tinted by the move) and **Correlation** (how closely each pair's daily moves follow each other). A breadth line shows how many are up today and above their 50- and 200-day averages, and **Export CSV** downloads the list.
 - **Search as you type.** Find an instrument by symbol or name. If it isn't in Trade Lens yet, the search looks it up on Yahoo Finance, and adding it makes it available to everyone.
 - **Charts.** Price charts from one day to the full history, as a line or candlesticks, on a linear or log scale, with where the price sits in its day's and 52-week ranges, and key stats such as market cap, P/E and dividend.
-- **Indicators.** Moving averages, Bollinger Bands, volume, RSI, MACD and volatility, plus a price and volume history table.
-- **Signals.** Moving-average and MACD crossovers, RSI going overbought or oversold, closes outside the Bollinger Bands and unusual volume are marked on the chart. Watchlist rows are tagged when one happened in the last week, and **Recent signals** gathers every instrument in your watchlists that had one.
-- **Compare with an index.** See whether an instrument is beating the market.
+- **Indicators.** Moving averages, Bollinger Bands, support and resistance, volume, RSI, MACD and volatility, dividends and splits, plus a price and volume history table. The stats include the average true range and a volatility stop, and the next earnings date.
+- **Signals.** Moving-average and MACD crossovers, RSI going overbought or oversold, closes outside the Bollinger Bands, unusual volume and price gaps are marked on the chart, with a track record of what followed each kind. Watchlist rows are tagged when one happened in the last week, and the **Screener** gathers every instrument in your watchlists that had one or is near a 52-week high or low, filtered by the screens you pick.
+- **Compare.** Put up to three indices or instruments from the list on the chart, to see whether it's beating the market or its peers.
+- **Your notes.** Keep a note on any instrument, and mark prices that are drawn on its chart as lines.
 - **Bookmarks.** The address follows the list and instrument you have open, and Back and Forward work.
 - **Settings that follow you.** Your name, colour theme, default chart range and indicators are saved to your account.
 - **Installable.** Works on desktop and phone, and can be installed as an app from the browser.
 
-Your watchlists, name and settings are private: only you can see or change them. The instrument catalogue and the market lists are shared.
+Your watchlists, notes, marked prices, name and settings are private: only you can see or change them. The instrument catalogue and the market lists are shared.
 
 Market data comes from Yahoo Finance's unofficial endpoints. It may be delayed, incomplete or unavailable. Signals describe what prices did, not what they'll do. Nothing here is investment advice.
 
@@ -35,20 +37,21 @@ Then set up the database, your account and the market-data function as described
 ## Controls
 
 1. **Sign in** with the email and password of your Supabase account.
-2. **Pick a list** on the left: your own under **Watchlists**, **Recent signals** under **Screens**, or a ready-made one under **Market lists**. To make a list, type a name at the bottom and choose **Create**.
+2. **Pick a list** on the left: your own under **Watchlists**, the **Screener** under **Screens** (pick screens above it to narrow it down), or a ready-made one under **Market lists**. To make a list, type a name at the bottom and choose **Create**.
 3. **Add instruments** to one of your lists: type in the search box above it (or press **/** to jump to it), then choose **Add** next to a result. Instruments already in the list show **Added**.
-4. **Sort a list** with **List order**, **Top gainers** or **Top losers** above its rows.
+4. **See a list your way**: switch between **Quotes**, **Returns**, **Heatmap** and **Correlation** above it. Sort the quotes with **List order**, **Top gainers** or **Top losers**, or the returns by choosing a column's heading. **Export CSV** downloads the list. Press **j** and **k** to open the next and previous instrument.
 5. **Open an instrument** by choosing its row. Under the chart:
     - Pick a range from **1D** to **MAX**.
-    - Switch **Candles**, **Log scale**, the indicators, **Signals** and the **History** table on and off.
-    - Pick an index under **Compare with**. Type while the list is open to filter it, use ↑ and ↓ to move, Enter to choose and Escape to close.
+    - Switch **Candles**, **Log scale**, the indicators, **Signals** (with their track record under the chart), **Dividends** and the **History** table on and off.
+    - Add up to three comparisons under **Compare with**, from the indices and the list's instruments; **×** on one takes it off. Type while the list is open to filter it, use ↑ and ↓ to move, Enter to choose and Escape to close.
     - Hover over the chart, or drag sideways on a phone, to read each bar's values.
+    - Under **Your notes**, type a note (it saves as you go), or enter a price and choose **Mark price** to draw it on the chart.
 6. **Go back** to the list with the back link or your browser's Back.
 7. **Tidy up**: choose **×** on a row to take an instrument out of your list. **Rename** and **Delete** are next to the list's name. Market lists can't be changed.
 8. **Settings** (the cog, top right):
     - **Account**: add or change your name.
     - **Theme**: choose Dark, Light, Terminal, Midnight, Paper or High contrast.
-    - **Charts**: choose the range, indicators and comparison index charts open with.
+    - **Charts**: choose the range, indicators and the comparison index charts open with.
 
 ## Contributing
 

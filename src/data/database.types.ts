@@ -191,6 +191,35 @@ export type Database = {
                     },
                 ];
             };
+            // A user's notes and chart price lines on an instrument; numeric[] comes back as numbers.
+            user_annotation: {
+                Row: {
+                    user_id: string;
+                    instrument_id: number;
+                    note: string;
+                    price_levels: number[];
+                    created_at: string;
+                    updated_at: string;
+                };
+                Insert: { instrument_id: number; note?: string; price_levels?: number[] }; // user_id defaults to auth.uid()
+                Update: { note?: string; price_levels?: number[] };
+                Relationships: [
+                    {
+                        foreignKeyName: "user_annotation_user_id_fkey";
+                        columns: ["user_id"];
+                        isOneToOne: false;
+                        referencedRelation: "user_profile";
+                        referencedColumns: ["user_id"];
+                    },
+                    {
+                        foreignKeyName: "user_annotation_instrument_id_fkey";
+                        columns: ["instrument_id"];
+                        isOneToOne: false;
+                        referencedRelation: "instrument";
+                        referencedColumns: ["id"];
+                    },
+                ];
+            };
             // Curated lists for everyone, maintained by the service role; signed-in users only read the active ones.
             catalogue_watchlist: {
                 Row: {

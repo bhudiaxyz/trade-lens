@@ -5,8 +5,8 @@
 // a click outside, and draws it above everything. It's placed by the button, and follows it as the page scrolls or the
 // visible area changes. On a touchscreen, opening it doesn't focus the search box (the keyboard stays down until the
 // box is tapped), and it never closes itself: the keyboard can cover the button, so the list then sits at the keyboard's
-// edge. With a mouse, it closes once the button scrolls out of sight. Used by Compare with on the chart and the default comparison in Settings; styled by .choice-button and
-// .choice-pop (src/styles/components.css).
+// edge. With a mouse, it closes once the button scrolls out of sight. Used by Compare with on the chart and the
+// default comparison in Settings; styled by .choice-button and .choice-pop (src/styles/components.css).
 
 import { clamp } from "../core/math";
 import { el } from "./dom";

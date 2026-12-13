@@ -4,7 +4,17 @@
 //   stats:   v10/finance/quoteSummary, which needs a session cookie and a matching "crumb".
 //   search:  v1/finance/search, no session needed.
 
-import type { Found, FoundKind, InstrumentRef, MarketProvider, Quote, Range, Series, Stats } from "./types.ts";
+import type {
+    Found,
+    FoundKind,
+    InstrumentRef,
+    MarketEvent,
+    MarketProvider,
+    Quote,
+    Range,
+    Series,
+    Stats,
+} from "./types.ts";
 
 const CHART = "https://query1.finance.yahoo.com/v8/finance/chart/";
 
@@ -54,7 +64,7 @@ export const yahoo: MarketProvider = {
     },
 
     async chart(symbol: string, range: Range) {
-        const url = `${CHART}${encodeURIComponent(symbol)}?range=${range}&interval=${INTERVAL[range]}&includePrePost=false`;
+        const url = `${CHART}${encodeURIComponent(symbol)}?range=${range}&interval=${INTERVAL[range]}&includePrePost=false&events=div%7Csplit`;
         const res = await fetch(url, { headers: UA });
         if (!res.ok) {
             await res.body?.cancel();
@@ -99,6 +109,7 @@ export const yahoo: MarketProvider = {
             o: column("open"),
             h: column("high"),
             l: column("low"),
+            events: events(obj(r.events)),
         };
         return { quote, series };
     },
@@ -106,7 +117,7 @@ export const yahoo: MarketProvider = {
     async stats(symbol: string): Promise<Stats | null> {
         const s = await yahooSession();
         if (!s) return null;
-        const modules = "summaryDetail,defaultKeyStatistics,assetProfile";
+        const modules = "summaryDetail,defaultKeyStatistics,assetProfile,calendarEvents";
         const url = `${SUMMARY}${encodeURIComponent(symbol)}?modules=${modules}&crumb=${encodeURIComponent(s.crumb)}`;
         const res = await fetch(url, { headers: { ...UA, cookie: s.cookie } });
         if (res.status === 401 || res.status === 403) session = null; // stale crumb: get a new one next time
@@ -131,6 +142,7 @@ export const yahoo: MarketProvider = {
             beta: raw(sd.beta),
             sharesOutstanding: raw(ks.sharesOutstanding),
             employees: num(obj(r.assetProfile).fullTimeEmployees),
+            earningsDate: raw(arr(obj(obj(r.calendarEvents).earnings).earningsDate)[0]),
         };
     },
 
@@ -164,6 +176,20 @@ const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+// The chart's events: { dividends: { <unix>: { date, amount } }, splits: { <unix>: { date, numerator, denominator } } }.
+function events(e: Obj): MarketEvent[] {
+    const out: MarketEvent[] = [];
+    for (const v of Object.values(obj(e.dividends))) {
+        const [t, amount] = [num(obj(v).date), num(obj(v).amount)];
+        if (t !== null && amount !== null) out.push({ t, kind: "dividend", amount });
+    }
+    for (const v of Object.values(obj(e.splits))) {
+        const [t, n, d] = [num(obj(v).date), num(obj(v).numerator), num(obj(v).denominator)];
+        if (t !== null && n !== null && d !== null) out.push({ t, kind: "split", ratio: `${n}:${d}` });
+    }
+    return out.sort((a, b) => a.t - b.t);
+}
 
 async function yahooSession(): Promise<{ cookie: string; crumb: string } | null> {
     if (session && Date.now() - session.at < 30 * 60_000) return session;

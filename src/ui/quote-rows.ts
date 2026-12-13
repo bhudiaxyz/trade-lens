@@ -1,26 +1,30 @@
-// A watchlist's instruments as quote rows: symbol and name, today's sparkline, price and move, and a remove button
-// (none for a curated list, which is read only), under a bar that sorts them by the day's move.
+// A watchlist's instruments as quote rows (symbol and name, today's sparkline, price and move, and a remove button,
+// none for a curated list, which is read only) or as one of the views in list-views.ts, under a bar that switches
+// between them and sorts the rows by the day's move, and a line with the list's breadth and a CSV export.
 // The rows render at once; fill() puts the prices in when they arrive, and again on each refresh. The first fill
-// also tags rows with signals from the last few daily bars, and gives each its relative strength against a benchmark
-// index; later fills flash a price that moved.
+// also fetches a year of daily bars: the rows' signal tags, relative strength against a benchmark index, period
+// returns and the other views come from them. Later fills flash a price that moved.
 
 import type { Client } from "../data/supabase";
 import { getQuotes, type Priced, type Range } from "../data/market";
 import { isIntraday, rebase } from "../analysis/indicators";
+import { PERIOD_LABELS, periodReturn, QUARTER_BARS } from "../analysis/performance";
 import { type Signal, SIGNAL_CODES, signalLabel, signals } from "../analysis/signals";
 import type { InstrumentSummary, Watchlist } from "../data/watchlists";
 import { type Point, points } from "./charts/shared";
 import { moveBadge, sparkline } from "./charts/sparkline";
 import { button, el, errorText, toggles } from "./dom";
 import { chartDate, direction, percent, price } from "./format";
+import { breadth, correlationMatrix, downloadCsv, heatmap, returnsTable, type RowStat } from "./list-views";
 
-export const SIGNAL_RANGE: Range = "6mo"; // daily bars, enough for SMA 50 and MACD to warm up
+// Daily bars over a year: enough for SMA 200 (breadth), returns back to 1Y, and every signal's warm-up.
+export const DAILY_RANGE: Range = "1y";
 
 export const RECENT_BARS = 5; // a week of sessions: the tags' and the screener's window
 
-const RS_BARS = 63; // about three months of sessions, for relative strength
-
 type Order = "list" | "gainers" | "losers";
+
+type View = "quotes" | "returns" | "heatmap" | "correlation";
 
 const ORDERS: readonly [Order, string][] = [
     ["list", "List order"],
@@ -28,7 +32,15 @@ const ORDERS: readonly [Order, string][] = [
     ["losers", "Top losers"],
 ];
 
+const VIEWS: readonly [View, string][] = [
+    ["quotes", "Quotes"],
+    ["returns", "Returns"],
+    ["heatmap", "Heatmap"],
+    ["correlation", "Correlation"],
+];
+
 let order: Order = "list"; // for the session, across lists
+let view: View = "quotes";
 
 export interface QuoteRows {
     element: HTMLElement;
@@ -43,19 +55,32 @@ type Slot = {
     move: HTMLElement;
     tag: HTMLElement;
     rs: HTMLElement;
-    item: InstrumentSummary;
-    price: number | null; // the last fill's
-    change: number | null; // the day's move, as a fraction
+    stat: RowStat;
 };
+
+// Relative strength: the move over QUARTER_BARS against the benchmark's over the same days, as a fraction (0.05 is
+// 5% ahead of it).
+function strength(pts: Point[], bench: Point[]): number | null {
+    const run = pts.slice(-QUARTER_BARS - 1);
+    const { line } = rebase(
+        run.map((p) => p.t),
+        run.map((p) => p.c),
+        bench.map((p) => p.t),
+        bench.map((p) => p.c)
+    );
+    const b = line[line.length - 1];
+    return run.length > 1 && b ? run[run.length - 1].c / b - 1 : null;
+}
 
 // The daily bars and the signals in their last RECENT_BARS; none for intraday bars (from a function deployed before
 // ranges were accepted), which aren't what the tags and the screener describe.
 export function recentSignals(d: Priced | null): { pts: Point[]; recent: Signal[] } {
     const pts = d ? points(d.series) : [];
-    if (pts.length < 2 || isIntraday(pts.map((p) => p.t))) return { pts, recent: [] };
+    if (pts.length < 2 || isIntraday(pts.map((p) => p.t))) return { pts: [], recent: [] };
     const all = signals(
         pts.map((p) => p.c),
-        pts.map((p) => p.v)
+        pts.map((p) => p.v),
+        d?.series.o ? { o: pts.map((p) => p.o), h: pts.map((p) => p.h), l: pts.map((p) => p.l) } : undefined
     );
     return { pts, recent: all.filter((s) => s.i >= pts.length - RECENT_BARS) };
 }
@@ -81,6 +106,7 @@ export function quoteRows(
             select: () => {},
         };
     }
+    const bench = on.benchmark ?? null;
 
     const slots: Slot[] = list.items.map((item) => {
         const spark = el("span", { class: "spark-slot" });
@@ -101,25 +127,39 @@ export function quoteRows(
             el("span", { class: "px" }, last, move, rs)
         );
         pick.addEventListener("click", () => on.open(item));
-        return { pick, spark, last, move, tag, rs, item, price: null, change: null };
+        const stat: RowStat = {
+            item,
+            price: null,
+            currency: null,
+            change: null,
+            returns: {},
+            rs: null,
+            daily: [],
+            signal: null,
+        };
+        return { pick, spark, last, move, tag, rs, stat };
     });
 
     const rows = slots.map((slot) => {
         const remove = on.remove;
         if (!remove) return el("li", { class: "quote-row" }, slot.pick);
-        const drop = button("×", () => remove(slot.item), "quiet drop", {
-            "aria-label": `Remove ${slot.item.symbol} from ${list.name}`,
+        const drop = button("×", () => remove(slot.stat.item), "quiet drop", {
+            "aria-label": `Remove ${slot.stat.item.symbol} from ${list.name}`,
             title: "Remove",
         });
         return el("li", { class: "quote-row" }, slot.pick, drop);
     });
 
     const ul = el("ul", { class: "quote-rows", "aria-label": `Instruments in ${list.name}` }, ...rows);
+    const body = el("div", { class: "list-body" });
+    const breadthLine = el("p", { class: "breadth" });
+    let selected: number | null = null;
+    let daily = false; // the daily bars are in
 
     // Moving a focused row out and back in drops its focus, so it's put back.
     function arrange(): void {
         const focused = document.activeElement;
-        const rank = (i: number) => slots[i].change ?? (order === "gainers" ? -Infinity : Infinity);
+        const rank = (i: number) => slots[i].stat.change ?? (order === "gainers" ? -Infinity : Infinity);
         const at = rows.map((_, i) => i);
         if (order === "gainers") at.sort((a, b) => rank(b) - rank(a));
         if (order === "losers") at.sort((a, b) => rank(a) - rank(b));
@@ -137,42 +177,73 @@ export function quoteRows(
     );
     sorter.group.classList.add("sort-bar", "small");
 
-    // Relative strength: the move over RS_BARS against the benchmark's over the same days, as a fraction (0.05 is
-    // 5% ahead of it).
-    function strength(pts: Point[], bench: Point[]): number | null {
-        const run = pts.slice(-RS_BARS - 1);
-        const { line } = rebase(
-            run.map((p) => p.t),
-            run.map((p) => p.c),
-            bench.map((p) => p.t),
-            bench.map((p) => p.c)
-        );
-        const b = line[line.length - 1];
-        return run.length > 1 && b ? run[run.length - 1].c / b - 1 : null;
-    }
+    const mark = () => {
+        for (const b of body.querySelectorAll<HTMLElement>("button[data-id]"))
+            b.toggleAttribute("aria-current", b.dataset.id === String(selected));
+    };
 
-    // Once per list: daily signals and strength change once a day, so the minute refresh doesn't repeat this.
-    // Optional, so a failure leaves the rows untagged.
+    // The quote rows stay one element across views, so their prices keep filling while another view is up.
+    function render(): void {
+        const stats = slots.map((s) => s.stat);
+        sorter.group.hidden = view !== "quotes";
+        breadthLine.textContent = breadth(stats);
+        if (view === "quotes") body.replaceChildren(ul);
+        else if (view === "returns") body.replaceChildren(returnsTable(stats, on.open, daily));
+        else if (view === "heatmap") body.replaceChildren(heatmap(stats, on.open, daily));
+        else body.replaceChildren(correlationMatrix(stats, daily));
+        mark();
+    }
+    const views = toggles(
+        "View",
+        VIEWS,
+        (v) => v === view,
+        (v) => {
+            view = v;
+            render();
+        }
+    );
+    views.group.classList.add("view-bar", "small");
+    const csv = button(
+        "Export CSV",
+        () =>
+            downloadCsv(
+                list.name,
+                slots.map((s) => s.stat),
+                bench?.symbol ?? null
+            ),
+        "quiet small"
+    );
+
+    // Once per list: daily bars change once a day, so the minute refresh doesn't repeat this. Optional, so a failure
+    // leaves the rows untagged and the other views without returns.
     let tagged = false;
     async function tag(): Promise<void> {
         tagged = true;
-        const bench = on.benchmark ?? null;
-        const items = slots.map((s) => s.item);
-        const daily = await getQuotes(db, bench ? [...items, bench] : items, SIGNAL_RANGE).catch(() => []);
-        const benchPts = bench ? recentSignals(daily[items.length] ?? null).pts : [];
+        const items = slots.map((s) => s.stat.item);
+        const bars = await getQuotes(db, bench ? [...items, bench] : items, DAILY_RANGE).catch(() => []);
+        const benchPts = bench ? recentSignals(bars[items.length] ?? null).pts : [];
         slots.forEach((slot, n) => {
-            const d = daily[n];
+            const d = bars[n];
             const { pts, recent } = recentSignals(d ?? null);
-            const rs = bench && benchPts.length > 1 && slot.item.id !== bench.id ? strength(pts, benchPts) : null;
-            if (bench && rs != null && pts.length > 1 && !isIntraday(pts.map((p) => p.t))) {
-                slot.rs.className = `rs ${direction(1, 1 + rs)}`;
-                slot.rs.textContent = `3M ${percent(rs)} vs ${bench.symbol}`;
-                slot.rs.title = `Relative strength: ${slot.item.symbol}'s move over three months against ${bench.symbol}'s`;
+            const s = slot.stat;
+            s.daily = pts;
+            const times = pts.map((p) => p.t);
+            const closes = pts.map((p) => p.c);
+            for (const [p] of PERIOD_LABELS) s.returns[p] = pts.length ? periodReturn(times, closes, p) : null;
+            s.rs =
+                bench && benchPts.length > 1 && s.item.id !== bench.id && pts.length > 1
+                    ? strength(pts, benchPts)
+                    : null;
+            if (bench && s.rs != null) {
+                slot.rs.className = `rs ${direction(1, 1 + s.rs)}`;
+                slot.rs.textContent = `3M ${percent(s.rs)} vs ${bench.symbol}`;
+                slot.rs.title = `Relative strength: ${s.item.symbol}'s move over three months against ${bench.symbol}'s`;
                 slot.rs.hidden = false;
             }
             if (!d || !recent.length) return;
             const when = chartDate(d.quote.timezone ?? undefined, false);
             const latest = recent[recent.length - 1];
+            s.signal = signalLabel(latest);
             // Short on screen; screen readers get the latest signal in words instead of a triangle.
             slot.tag.replaceChildren(
                 el(
@@ -181,21 +252,24 @@ export function quoteRows(
                     SIGNAL_CODES[latest.kind],
                     el("span", { class: `mark-${latest.dir}` }, latest.dir === "up" ? "▲" : "▼")
                 ),
-                el("span", { class: "visually-hidden" }, `Signal: ${signalLabel(latest)}`)
+                el("span", { class: "visually-hidden" }, `Signal: ${s.signal}`)
             );
-            slot.tag.title = recent.map((s) => `${when(pts[s.i].t)}: ${signalLabel(s)}`).join("\n");
+            slot.tag.title = recent.map((r) => `${when(pts[r.i].t)}: ${signalLabel(r)}`).join("\n");
             slot.tag.hidden = false;
         });
+        daily = true;
+        render();
     }
 
     async function fill(): Promise<void> {
         try {
             const quotes = await getQuotes(
                 db,
-                slots.map((s) => s.item)
+                slots.map((s) => s.stat.item)
             );
             slots.forEach((slot, i) => {
                 const priced = quotes[i];
+                const s = slot.stat;
                 if (!priced) {
                     slot.last.textContent = "—";
                     slot.move.replaceChildren("No data");
@@ -204,22 +278,27 @@ export function quoteRows(
                 const { quote, series } = priced;
                 const dir = direction(quote.previousClose, quote.price);
                 // A tick since the last fill flashes the price, green or red (not under reduced motion; see CSS).
-                if (slot.price != null && quote.price != null && quote.price !== slot.price) {
+                if (s.price != null && quote.price != null && quote.price !== s.price) {
                     slot.last.classList.remove("tick-up", "tick-down");
                     void slot.last.offsetWidth; // restarts the animation
-                    slot.last.classList.add(quote.price > slot.price ? "tick-up" : "tick-down");
+                    slot.last.classList.add(quote.price > s.price ? "tick-up" : "tick-down");
                 }
-                slot.price = quote.price;
-                slot.change =
+                s.price = quote.price;
+                s.currency = quote.currency;
+                s.change =
                     quote.price != null && quote.previousClose
                         ? (quote.price - quote.previousClose) / quote.previousClose
                         : null;
                 slot.spark.replaceChildren(sparkline(series, quote.previousClose, dir));
-                slot.last.textContent = price(quote.price, quote.currency, slot.item.kind);
+                slot.last.textContent = price(quote.price, quote.currency, s.item.kind);
                 slot.move.className = `move ${dir}`;
-                slot.move.replaceChildren(slot.change == null ? "—" : percent(slot.change), moveBadge(dir));
+                slot.move.replaceChildren(s.change == null ? "—" : percent(s.change), moveBadge(dir));
             });
             if (order !== "list") arrange();
+            // The other views redraw with the new moves; the correlation matrix uses only daily bars.
+            if (view === "quotes" || view === "correlation")
+                breadthLine.textContent = breadth(slots.map((s) => s.stat));
+            else render();
             if (!tagged) void tag();
         } catch (error) {
             on.error(`Prices aren't available: ${errorText(error)}`);
@@ -227,9 +306,20 @@ export function quoteRows(
         }
     }
 
+    render();
     return {
-        element: el("div", {}, sorter.group, ul),
+        element: el(
+            "div",
+            {},
+            el("div", { class: "list-bar" }, views.group, sorter.group),
+            el("div", { class: "list-tools" }, breadthLine, csv),
+            body
+        ),
         fill,
-        select: (id) => slots.forEach((s) => s.pick.toggleAttribute("aria-current", s.item.id === id)),
+        select: (id) => {
+            selected = id;
+            slots.forEach((s) => s.pick.toggleAttribute("aria-current", s.stat.item.id === id));
+            mark();
+        },
     };
 }

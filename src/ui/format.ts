@@ -1,7 +1,6 @@
 // Number and date formatting for prices and stats. Numbers use the browser's locale.
 
-const FLAT_BELOW = 0.00005;
-// a move under 0.005% rounds to 0.00%, so it shows as flat
+const FLAT_BELOW = 0.00005; // a move under 0.005% rounds to 0.00%, so it shows as flat
 
 const SYMBOLS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£", JPY: "¥", CAD: "C$", AUD: "A$", HKD: "HK$" };
 

@@ -7,8 +7,8 @@ import type { Database } from "./database.types";
 
 import type { Found } from "./market";
 
-export const WATCHLIST_NAME_MAX = 80;
-// the CHECK on watchlist.name in db/schema.sql
+export const WATCHLIST_NAME_MAX = 80; // the CHECK on watchlist.name in db/schema.sql
+
 const SEARCH_LIMIT = 20;
 
 const SUMMARY = "id, symbol, symbol_alt, name, kind, exchange";

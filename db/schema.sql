@@ -1,11 +1,12 @@
 -- Trade Lens: a shared catalogue of instruments (stocks, indices, funds, ...), each user's profile (their name) and
--- preferences (theme, chart defaults), and their named watchlists of instruments. Supabase (PostgreSQL) only.
+-- preferences (theme, chart defaults), their named watchlists of instruments, and their notes and price lines on
+-- instruments. Supabase (PostgreSQL) only.
 --
 -- instrument is shared reference data with no owner: every signed-in user reads all of it and may add instruments
 -- that are missing, but only the service role (SQL editor, data imports) corrects or deletes them.
 -- catalogue_watchlist and catalogue_watchlist_item are curated lists for everyone (db/seed.sql): signed-in users read
 -- the active ones; only the service role writes them.
--- user_profile, user_preference, watchlist and watchlist_item belong to the signed-in user (auth.uid()), and
+-- user_profile, user_preference, watchlist, watchlist_item and user_annotation belong to the signed-in user (auth.uid()), and
 -- row-level security limits reads and writes to their own rows. The browser ships the public anon key, so these
 -- grants and policies are the only thing between it and the data: here anon gets nothing (db/supabase-anon.sql then
 -- opens instrument and the active catalogue watchlists, and only those, to reads).
@@ -16,7 +17,7 @@
 --
 -- A user follows an instrument by putting it in a watchlist; removing it deletes only the watchlist_item row.
 -- Deleting a watchlist, or (service role) an instrument, cascades to its items. Deleting an account removes its
--- profile, and with it the preferences and watchlists.
+-- profile, and with it the preferences, watchlists and annotations.
 
 BEGIN;
 
@@ -252,6 +253,26 @@ DROP TRIGGER IF EXISTS catalogue_watchlist_updated_at ON trade_lens.catalogue_wa
 CREATE TRIGGER catalogue_watchlist_updated_at BEFORE UPDATE ON trade_lens.catalogue_watchlist
     FOR EACH ROW EXECUTE FUNCTION trade_lens.touch_updated_at();
 
+-- ============== trade_lens.user_annotation ==============
+
+-- A user's own notes on an instrument and the prices they've marked on its chart: one row per user and instrument,
+-- made the first time they save either. Same rules as user_preference: read and changed by its user only, never
+-- deleted (an empty note and no prices clears it) or moved to another instrument, and the timestamps are the
+-- database's.
+CREATE TABLE IF NOT EXISTS trade_lens.user_annotation (
+    user_id       UUID NOT NULL DEFAULT auth.uid() REFERENCES trade_lens.user_profile (user_id) ON DELETE CASCADE,
+    instrument_id BIGINT NOT NULL REFERENCES trade_lens.instrument (id) ON DELETE CASCADE,
+    note          TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 2000),
+    price_levels  NUMERIC[] NOT NULL DEFAULT '{}' CHECK (cardinality(price_levels) <= 10),
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, instrument_id)
+);
+
+DROP TRIGGER IF EXISTS user_annotation_updated_at ON trade_lens.user_annotation;
+CREATE TRIGGER user_annotation_updated_at BEFORE UPDATE ON trade_lens.user_annotation
+    FOR EACH ROW EXECUTE FUNCTION trade_lens.touch_updated_at();
+
 -- ============== Access Policies ==============
 
 -- Access: nothing for anon; signed-in users as described at the top, enforced by the grants and policies below.
@@ -260,7 +281,8 @@ REVOKE ALL ON ALL TABLES IN SCHEMA trade_lens FROM anon;
 
 GRANT USAGE ON SCHEMA trade_lens TO authenticated;
 REVOKE ALL ON trade_lens.instrument, trade_lens.watchlist, trade_lens.watchlist_item, trade_lens.user_profile,
-    trade_lens.user_preference, trade_lens.catalogue_watchlist, trade_lens.catalogue_watchlist_item FROM authenticated;
+    trade_lens.user_preference, trade_lens.catalogue_watchlist, trade_lens.catalogue_watchlist_item,
+    trade_lens.user_annotation FROM authenticated;
 
 GRANT SELECT, INSERT ON trade_lens.instrument TO authenticated;
 GRANT SELECT, INSERT, DELETE ON trade_lens.watchlist, trade_lens.watchlist_item TO authenticated;
@@ -277,12 +299,17 @@ GRANT SELECT, INSERT (first_name, last_name), UPDATE (first_name, last_name) ON 
 GRANT SELECT, INSERT (preference, preference_value), UPDATE (preference_value) ON trade_lens.user_preference
     TO authenticated;
 
+-- And annotations: added, and their note and prices changed.
+GRANT SELECT, INSERT (instrument_id, note, price_levels), UPDATE (note, price_levels) ON trade_lens.user_annotation
+    TO authenticated;
+
 -- Trigger functions only: nobody calls these directly.
 REVOKE ALL ON FUNCTION trade_lens.touch_updated_at(), trade_lens.create_user_profile() FROM PUBLIC, anon, authenticated;
 
 ALTER TABLE trade_lens.instrument     ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trade_lens.user_profile   ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trade_lens.user_preference ENABLE ROW LEVEL SECURITY;
+ALTER TABLE trade_lens.user_annotation ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trade_lens.watchlist      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trade_lens.watchlist_item ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trade_lens.catalogue_watchlist ENABLE ROW LEVEL SECURITY;
@@ -298,6 +325,10 @@ CREATE POLICY "own row" ON trade_lens.user_profile FOR ALL TO authenticated
 
 DROP POLICY IF EXISTS "own rows" ON trade_lens.user_preference;
 CREATE POLICY "own rows" ON trade_lens.user_preference FOR ALL TO authenticated
+    USING (user_id = (SELECT auth.uid())) WITH CHECK (user_id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS "own rows" ON trade_lens.user_annotation;
+CREATE POLICY "own rows" ON trade_lens.user_annotation FOR ALL TO authenticated
     USING (user_id = (SELECT auth.uid())) WITH CHECK (user_id = (SELECT auth.uid()));
 
 DROP POLICY IF EXISTS "own rows" ON trade_lens.watchlist;

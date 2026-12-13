@@ -1,9 +1,10 @@
 // The instrument panel's price chart: price as a line over a faded area (or as candles), on a linear or log scale,
-// price labels on the left, time labels underneath, and (for one day) the previous close dotted and labelled; volume bars, moving averages, Bollinger
-// Bands and signal markers when those studies are on; and a benchmark, rebased to the first close, when one is chosen.
+// price labels on the left, time labels underneath, and (for one day) the previous close dotted and labelled; volume
+// bars, moving averages, Bollinger Bands, support and resistance, signal markers and dividend and split markers when
+// those studies are on; the user's marked prices; and up to three comparisons, rebased to the first close.
 
 import type { Range, Series } from "../../data/market";
-import { bollinger, PERIODS, rebase, sma } from "../../analysis/indicators";
+import { bollinger, levels, PERIODS, rebase, sma } from "../../analysis/indicators";
 import { type Signal, signalLabel, signals } from "../../analysis/signals";
 import { invLerp, lerp } from "../../core/math";
 import type { Study } from "../chart-options";
@@ -37,6 +38,12 @@ const PRICE_TICKS = 5;
 const TIME_LABELS = 5;
 const MARK_GAP = 6; // signal markers' distance from the line
 const MARK_SIZE = 11;
+const LEVELS_SHOWN = 3; // support and resistance lines, the most touched
+const LABEL_GAP = 20; // a line's label is left off if it would overlap another's
+const EVENT_Y = 12; // dividend and split letters' height above the plot's bottom
+
+// The comparisons' classes, in order (instrument.css); a chart takes as many comparisons as there are.
+export const COMPARE_CLASSES = ["compare", "compare-b", "compare-c"] as const;
 
 export function priceChart(
     series: Series,
@@ -47,7 +54,8 @@ export function priceChart(
         timeZone: string | null;
         label: (v: number, digits?: number) => string; // digits: decimals, 2 unless given
         studies: ReadonlySet<Study>;
-        compare: { symbol: string; series: Series } | null;
+        compare: { symbol: string; series: Series }[]; // at most COMPARE_CLASSES.length
+        marked: readonly number[]; // the user's prices, drawn as lines
     }
 ): SVGSVGElement {
     const root = svg("svg", { class: `chart ${opts.dir}`, viewBox: `0 0 ${W} ${H}`, role: "img" });
@@ -70,26 +78,39 @@ export function priceChart(
     const marks = opts.studies.has("signals")
         ? signals(
               closes,
-              pts.map((p) => p.v)
+              pts.map((p) => p.v),
+              series.o ? { o: pts.map((p) => p.o), h: pts.map((p) => p.h), l: pts.map((p) => p.l) } : undefined
           )
         : [];
     const marksAt = new Map<number, Signal[]>();
-    const other = opts.compare ? points(opts.compare.series) : null;
-    const bench = other
-        ? rebase(
-              pts.map((p) => p.t),
-              closes,
-              other.map((p) => p.t),
-              other.map((p) => p.c)
-          )
-        : null;
+    const benches = opts.compare.slice(0, COMPARE_CLASSES.length).map((c, k) => {
+        const other = points(c.series);
+        const { line, base } = rebase(
+            pts.map((p) => p.t),
+            closes,
+            other.map((p) => p.t),
+            other.map((p) => p.c)
+        );
+        return { symbol: c.symbol, cls: COMPARE_CLASSES[k], line, base };
+    });
+    // Each dividend or split on the last bar at or before its day.
+    const eventsAt = new Map<number, string[]>();
+    if (opts.studies.has("events")) {
+        let i = 0;
+        for (const e of series.events ?? []) {
+            if (e.t < pts[0].t || e.t > pts[pts.length - 1].t) continue;
+            while (i + 1 < pts.length && pts[i + 1].t <= e.t) i++;
+            const text = e.kind === "dividend" ? `Dividend ${opts.label(e.amount)}` : `Split ${e.ratio}`;
+            eventsAt.set(i, [...(eventsAt.get(i) ?? []), text]);
+        }
+    }
     for (const m of marks) marksAt.set(m.i, [...(marksAt.get(m.i) ?? []), m]);
 
     // The scale covers the prices and anything drawn over them.
     const values = closes.concat(
         prev ?? [],
         candles ? pts.flatMap((p) => [p.h, p.l]) : [],
-        ...[...ma.map((m) => m.line), bands?.upper ?? [], bands?.lower ?? [], bench?.line ?? []].map((l) =>
+        ...[...ma.map((m) => m.line), bands?.upper ?? [], bands?.lower ?? [], ...benches.map((b) => b.line)].map((l) =>
             l.filter((v): v is number => v != null)
         )
     );
@@ -105,10 +126,10 @@ export function priceChart(
     const x = xAxis(pts.length);
 
     // Tick labels have only the decimals they need ("¥4,000", not "¥4,000.00"), so they fit in LEFT.
-    const levels = log ? logTicks(lo, hi, PRICE_TICKS) : ticks(lo, hi, PRICE_TICKS);
+    const tickValues = log ? logTicks(lo, hi, PRICE_TICKS) : ticks(lo, hi, PRICE_TICKS);
     const decimals = (v: number) => (String(Number(v.toFixed(10))).split(".")[1] ?? "").length;
-    const digits = Math.min(4, Math.max(...levels.map(decimals)));
-    for (const v of levels) {
+    const digits = Math.min(4, Math.max(...tickValues.map(decimals)));
+    for (const v of tickValues) {
         const ty = y(v);
         if (ty < TOP || ty > plotB) continue;
         root.append(
@@ -190,9 +211,39 @@ export function priceChart(
         root.append(svg("path", { class: m.cls, d: path(m.line, x, y) }));
         keys.push([m.cls, `SMA ${m.n}`]);
     }
-    if (bench && opts.compare) {
-        root.append(svg("path", { class: "compare", d: path(bench.line, x, y) }));
-        keys.push(["compare", `vs ${opts.compare.symbol}`]);
+    for (const b of benches) {
+        root.append(svg("path", { class: b.cls, d: path(b.line, x, y) }));
+        keys.push([b.cls, `vs ${b.symbol}`]);
+    }
+    // Support and resistance from this chart's swings, and the user's own prices; only those inside the scale, so a
+    // far-off one doesn't squash the prices.
+    const lines: [string, number, string][] = [
+        ...(opts.studies.has("levels")
+            ? levels(
+                  pts.map((p) => p.h),
+                  pts.map((p) => p.l),
+                  LEVELS_SHOWN
+              ).map((l): [string, number, string] => [
+                  "level",
+                  l.price,
+                  `${opts.label(l.price)} · ${l.touches} touches`,
+              ])
+            : []),
+        ...opts.marked.map((v): [string, number, string] => ["marked", v, `Yours ${opts.label(v)}`]),
+    ];
+    // The user's own lines are labelled first; a level's label that would overlap one already placed is left off.
+    const labelled: number[] = [];
+    for (const [cls, v, text] of lines.filter(([, v]) => v >= lo && v <= hi).reverse()) {
+        const ly = y(v);
+        root.append(svg("line", { class: cls, x1: LEFT, y1: ly, x2: W - RIGHT, y2: ly }));
+        if (labelled.some((at) => Math.abs(at - ly) < LABEL_GAP)) continue;
+        root.append(svg("text", { class: `${cls}-label`, x: LEFT + 6, y: ly - 4 }, text));
+        labelled.push(ly);
+    }
+    if (opts.studies.has("levels")) keys.push(["level", "Support & resistance"]);
+    for (const [i, texts] of eventsAt) {
+        const letter = texts.every((t) => t.startsWith("Split")) ? "S" : "D";
+        root.append(svg("text", { class: "event-mark", x: x(i), y: plotB - EVENT_Y, "text-anchor": "middle" }, letter));
     }
     if (opts.studies.has("signals")) keys.push(["mark-up", "▲"], ["mark-down", "▼"], ["axis", "Signals"]);
     if (keys.length) legend(root, keys);
@@ -244,14 +295,14 @@ export function priceChart(
             ] as const)
                 text.push(["axis", k], ["", opts.label(v)]);
         } else text.push(["axis", "Close"], ["", opts.label(p.c)]);
-        if (bench && opts.compare) {
-            // Both as moves since the first bar they share, so they read against each other.
+        // With comparisons, each as its move since the first bar it shares with this one, so they read against it.
+        benches.forEach((bench, k) => {
             const b = bench.line[i];
             const since = (v: number) => percent(v / closes[bench.base] - 1);
-            if (i >= bench.base) text.push(["", since(pts[i].c)]);
-            dots.push(["compare", b == null ? null : y(b)]);
-            text.push(["compare", `${opts.compare.symbol} ${b == null || i < bench.base ? "—" : since(b)}`]);
-        }
+            if (k === 0 && i >= bench.base) text.push(["", since(pts[i].c)]);
+            dots.push([bench.cls, b == null ? null : y(b)]);
+            text.push([bench.cls, `${bench.symbol} ${b == null || i < bench.base ? "—" : since(b)}`]);
+        });
         if (bands) {
             const band = [bands.upper[i], bands.mid[i], bands.lower[i]];
             for (const v of band) dots.push(["study-b", v == null ? null : y(v)]);
@@ -262,7 +313,8 @@ export function priceChart(
             dots.push([m.cls, v == null ? null : y(v)]);
             text.push([m.cls, at(v)]);
         }
-        return { dots, text, note: marksAt.get(i)?.map(signalLabel).join(" · ") };
+        const notes = [...(marksAt.get(i)?.map(signalLabel) ?? []), ...(eventsAt.get(i) ?? [])];
+        return { dots, text, note: notes.join(" · ") || undefined };
     });
     root.setAttribute("aria-label", `Price from ${opts.label(closes[0])} to ${opts.label(closes[closes.length - 1])}`);
     return root;

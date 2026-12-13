@@ -1,7 +1,9 @@
 // The instrument panel's tables, each built from market data alone: where the price sits in its day's and 52-week
-// ranges, the key stats grid and the price history.
+// ranges, the key stats grid, the price history, and what followed each kind of signal on the chart.
 
 import { isIntraday } from "../analysis/indicators";
+import type { Record } from "../analysis/performance";
+import { signalType } from "../analysis/signals";
 import { clamp } from "../core/math";
 import type { DetailResponse } from "../data/market";
 import { el } from "./dom";
@@ -37,8 +39,9 @@ export function rangeBars(d: DetailResponse, money: Money): HTMLElement {
     return el("div", { class: "range-bars" }, ...bars);
 }
 
-// Three columns of label and value, as finance sites lay them out; rows the source doesn't have are left out.
-export function statsGrid(d: DetailResponse, money: Money): HTMLElement[] {
+// Columns of label and value, as finance sites lay them out, with `risk` (from daily bars) as the last; rows the
+// source doesn't have are left out.
+export function statsGrid(d: DetailResponse, money: Money, risk: [string, string][] = []): HTMLElement[] {
     const q = d.quote;
     const s = d.stats;
     const m = (v: number | null | undefined) => (v == null ? null : money(v));
@@ -65,7 +68,9 @@ export function statsGrid(d: DetailResponse, money: Money): HTMLElement[] {
             ["Beta", s?.beta != null ? s.beta.toFixed(2) : null],
             ["Shares outstanding", n(s?.sharesOutstanding)],
             ["No. of employees", n(s?.employees)],
+            ["Next earnings", s?.earningsDate != null ? date(s.earningsDate) : null],
         ],
+        risk,
     ];
     return columns
         .map((rows) => rows.filter((r): r is [string, string] => r[1] != null))
@@ -102,5 +107,36 @@ export function historyTable(d: DetailResponse, money: Money): HTMLElement {
         "div",
         { class: "history-scroll", tabindex: "0", role: "region", "aria-label": "Price history" },
         el("table", {}, el("thead", {}, el("tr", {}, ...head)), el("tbody", {}, ...rows.reverse()))
+    );
+}
+
+// For each kind of signal on the chart, how the price had moved `ahead` bars later: how often it happened, the
+// median move and how often it ended higher. Over this chart's bars only, so it's a record, not a forecast.
+export function trackTable(records: Record[], ahead: number): HTMLElement {
+    if (!records.length)
+        return el("p", { class: "hint" }, `No signals on this chart with ${ahead} bars after them yet.`);
+    const head = ["Signal", "Times", `Median move after ${ahead} bars`, "Ended higher"].map((h) =>
+        el("th", { scope: "col" }, h)
+    );
+    const rows = records.map((r) =>
+        el(
+            "tr",
+            {},
+            el(
+                "th",
+                { scope: "row" },
+                el("span", { class: `mark-${r.dir}`, "aria-hidden": "true" }, r.dir === "up" ? "▲ " : "▼ "),
+                signalType(r.kind, r.dir)
+            ),
+            el("td", {}, String(r.n)),
+            el("td", { class: `dir ${direction(1, 1 + r.median)}` }, percent(r.median)),
+            el("td", {}, `${Math.round(r.higher * 100)}%`)
+        )
+    );
+    return el(
+        "div",
+        { class: "track-record" },
+        el("table", {}, el("thead", {}, el("tr", {}, ...head)), el("tbody", {}, ...rows)),
+        el("p", { class: "hint" }, "What followed past signals on this chart's range. It isn't a forecast or advice.")
     );
 }

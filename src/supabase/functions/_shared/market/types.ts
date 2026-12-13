@@ -18,6 +18,9 @@ export interface InstrumentRef {
     kind: string; // stock, index, ...
 }
 
+// A dividend (its amount, in the quote's currency) or a split ("4:1") on a day, unix seconds.
+export type MarketEvent = { t: number; kind: "dividend"; amount: number } | { t: number; kind: "split"; ratio: string };
+
 export interface Series {
     t: number[]; // unix seconds
     c: (number | null)[]; // close; null where the provider has a gap
@@ -26,6 +29,7 @@ export interface Series {
     o?: (number | null)[];
     h?: (number | null)[];
     l?: (number | null)[];
+    events?: MarketEvent[]; // dividends and splits in the range, oldest first; left out as for o, h and l
 }
 
 export interface Quote {
@@ -57,6 +61,7 @@ export interface Stats {
     beta: number | null;
     sharesOutstanding: number | null;
     employees: number | null;
+    earningsDate?: number | null; // the next, unix seconds; a function deployed before it was sent leaves it out
 }
 
 // The kinds a provider's search can return; a subset of trade_lens.instrument.kind.
@@ -83,10 +88,8 @@ export interface MarketProvider {
 // Requests and responses of the `market` function.
 export type MarketRequest =
     | { instruments: InstrumentRef[]; range?: Range; provider?: string } // watchlist rows: quote and series each (1d unless range)
-    | { instrument: InstrumentRef; range?: Range; provider?: string }
+    | { instrument: InstrumentRef; range?: Range; provider?: string } // instrument panel
     | { search: string; provider?: string }; // instruments the catalogue lacks
-
-// instrument panel
 
 export interface QuotesResponse {
     quotes: ({ quote: Quote; series: Series } | null)[]; // same order as the request
