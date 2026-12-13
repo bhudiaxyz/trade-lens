@@ -4,7 +4,7 @@ Instructions for coding agents working in this repository. Explicit user instruc
 
 ## Project facts
 
-- Trade Lens: a stock market trading and analysis tool. TypeScript, Vite, three.js, Supabase (`@supabase/supabase-js`); package manager npm. `CONTRIBUTING.md` is the design document.
+- Trade Lens: a stock market trading and analysis tool. TypeScript, Vite, Supabase (`@supabase/supabase-js`); package manager npm. Charts are plain SVG (`src/ui/charts/`); three.js is installed but unused. `CONTRIBUTING.md` is the design document: architecture, database, market data, analysis, rendering and UI. `README.md` is the user guide.
 - Commands:
     - `npm run dev`: dev server on port 5392 (`/trade-lens/`).
     - `npm run typecheck`.
@@ -13,7 +13,7 @@ Instructions for coding agents working in this repository. Explicit user instruc
     - `npm run functions:check`: `deno check` the market Edge Function.
     - `npm run functions:deploy -- --project-ref <ref>`: deploys it. Deploying is outward-facing; leave it to the user.
     - There's no test suite yet.
-- Layout: `src/core/` holds dependency-free helpers (`math.ts`: clamp, lerp, a seeded generator) that any layer may use, `src/data/` talks to Supabase, `src/analysis/` holds pure indicator maths (no DOM), `src/ui/` builds the DOM, `src/styles/` holds the CSS (imported in order by `src/main.ts`), `db/` holds the Supabase SQL. `src/supabase/` is the Supabase CLI workdir: Edge Functions in Deno, excluded from `tsconfig.json`; the browser imports only `functions/_shared/market/types.ts`. All source lives under `src/`. See `CONTRIBUTING.md` "2. Architecture".
+- Layout: `src/core/` holds dependency-free helpers (`math.ts`: clamp, lerp, a seeded generator) that any layer may use, `src/data/` talks to Supabase, `src/analysis/` holds pure maths with no DOM (`indicators.ts`, `signals.ts`, `performance.ts`), `src/ui/` builds the DOM (screens, `charts/`, and the shared `dom.ts`, `format.ts`, `chart-options.ts`, `preferences.ts`, which import no screen), `src/styles/` holds the CSS (imported in order by `src/main.ts`), `db/` holds the Supabase SQL. `src/supabase/` is the Supabase CLI workdir: Edge Functions in Deno, excluded from `tsconfig.json`; the browser imports only `functions/_shared/market/types.ts`. All source lives under `src/`. See the source tree and dependency rules in `CONTRIBUTING.md` "2. Architecture"; keep imports one-way (`ui/` uses `data/` and `analysis/`, never the reverse) and free of cycles.
 - Market data providers implement `MarketProvider` and register in `src/supabase/functions/_shared/market/providers.ts`; the browser never calls a data source directly.
 - Security lives in `db/schema.sql` and `db/supabase-anon.sql`: only `instrument` and the active catalogue watchlists are public (signed-in users may also add instruments); `user_profile`, `user_preference`, `watchlist`, `watchlist_item` and `user_annotation` are readable and writable only by their signed-in user. Never weaken a grant or policy to make something work. Schema changes need matching updates to `src/data/database.types.ts`, `schema.sql` builds a new database and stays re-runnable, and changes to existing tables also go in `db/migration.sql` as idempotent ALTERs that keep every row (see `CONTRIBUTING.md` "3. Database").
 - Only the anon or publishable key goes in the browser (`VITE_SUPABASE_ANON_KEY`); never the `service_role` key. Don't read or print `.env.local`.
@@ -26,10 +26,12 @@ Instructions for coding agents working in this repository. Explicit user instruc
 - Make the smallest change that fully solves the task. No unrelated refactors, cleanup, dependency changes or formatting.
 - Follow existing conventions and reuse existing helpers before adding new ones. Avoid abstractions for a single use.
 - No `any`, `@ts-ignore` or loosened compiler settings to make code compile. Use assertions only where the invariant is real.
-- Browser code: no Node-only APIs. Clean up listeners, observers, timers and GPU resources when their lifecycle ends. Avoid allocation and DOM queries in the frame loop.
+- Browser code: no Node-only APIs. Clean up listeners, observers and timers when their lifecycle ends (an `AbortController` or a returned cleanup). Avoid allocation and DOM queries in per-pointer-move handlers.
 - Keep accessibility: focus indicators, labels, keyboard navigation and `prefers-reduced-motion`.
 - Insert names and labels with `textContent`, never raw HTML.
 - Pop-ups use `ask()` (`src/ui/dialog.ts`) or a styled `<dialog>`, never `alert`, `confirm` or `prompt`.
+- Build controls with the shared builders (`button()`, `toggles()`, `statusLine()` in `src/ui/dom.ts`, `choiceMenu()`), and take font sizes from the type scale in `theme.css` (`--text-*`, `--title-*`).
+- A new keyboard shortcut goes in the Help dialog's list too (`SHORTCUTS` in `src/ui/help.ts`).
 - File layout, in this order:
     1. The header comment, then the imports (and re-exports).
     2. Constants, exported and not (including exported values such as a client or a provider object).

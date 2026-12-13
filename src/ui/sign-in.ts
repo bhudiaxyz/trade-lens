@@ -7,6 +7,7 @@ import { clamp, rng } from "../core/math";
 import type { Client } from "../data/supabase";
 import { button, el, errorText, statusLine, svg } from "./dom";
 import { wordmark } from "./emblem";
+import { helpButton } from "./help";
 import { settingsButton } from "./settings";
 
 // The backdrop: a dim candlestick chart with a price line, drawn as SVG from a seeded random walk, so it's the same
@@ -167,5 +168,5 @@ export function bootSplash(stages: number): {
 // The signed-in top bar.
 export function topBar(db: Client, user: User): HTMLElement {
     const signOut = button("Sign out", () => void db.auth.signOut());
-    return el("header", { class: "top-bar" }, wordmark("span"), settingsButton(db, user), signOut);
+    return el("header", { class: "top-bar" }, wordmark("span"), helpButton(), settingsButton(db, user), signOut);
 }

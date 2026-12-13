@@ -5,6 +5,7 @@
 
 import type { Range } from "../data/market";
 import type { Client } from "../data/supabase";
+import type { InstrumentSummary } from "../data/watchlists";
 import { loadPreferences, savePreference } from "../data/user-preferences";
 import { INDICATORS, RANGE_LABELS, type Study } from "./chart-options";
 
@@ -24,6 +25,8 @@ const SYNCED = [THEME, RANGE, STUDIES, COMPARE];
 const DEFAULT_RANGE: Range = "1y";
 
 const DEFAULT_STUDIES: readonly Study[] = ["volume"];
+
+const FALLBACK_BENCHMARK = "SPX"; // the benchmark when Settings has no default comparison
 
 // Fired on window when the default indicators change, so an open chart can follow.
 export const STUDIES_CHANGED = "trade-lens:studies-changed";
@@ -127,6 +130,12 @@ export function saveStudies(studies: ReadonlySet<Study>): void {
 export function savedCompare(): number | null {
     const id = Number(load(COMPARE));
     return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+// The benchmark for relative strength, beta and the leaders screen: Settings' default comparison among `indices`,
+// else the S&P 500, if the catalogue has it.
+export function benchmarkIn(indices: InstrumentSummary[]): InstrumentSummary | null {
+    return indices.find((i) => i.id === savedCompare()) ?? indices.find((i) => i.symbol === FALLBACK_BENCHMARK) ?? null;
 }
 
 export function saveCompare(id: number | null): void {

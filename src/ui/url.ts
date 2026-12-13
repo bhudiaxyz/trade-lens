@@ -27,6 +27,11 @@ export function placeInUrl(lists: Watchlist[]): Place {
     return { list, item };
 }
 
+// The page title: these parts, then the app's name. The panel puts the open instrument's price in front.
+export function setTitle(...parts: (string | null | undefined)[]): void {
+    document.title = [...parts, BASE_TITLE].filter(Boolean).join(" – ");
+}
+
 // Puts `place` in the URL and title: `push` adds a history entry (the user's own moves, so Back undoes them),
 // otherwise the current one is corrected. Other parameters are left alone.
 export function writePlace({ list, item }: Place, push: boolean): void {
@@ -37,7 +42,7 @@ export function writePlace({ list, item }: Place, push: boolean): void {
     else params.delete(SYMBOL_PARAM);
     const query = params.toString().replaceAll("%3A", ":"); // legal in a query, and easier to read
     const url = `${location.pathname}${query ? `?${query}` : ""}${location.hash}`;
-    document.title = [item?.symbol, list?.name, BASE_TITLE].filter(Boolean).join(" – ");
+    setTitle(item?.symbol, list?.name);
     if (url === `${location.pathname}${location.search}${location.hash}`) return;
     if (push) history.pushState(null, "", url);
     else history.replaceState(null, "", url);

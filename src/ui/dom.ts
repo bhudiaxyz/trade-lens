@@ -59,6 +59,11 @@ export function toggles<T>(
     return { group: el("div", { class: "toggles", role: "group", "aria-label": label }, ...buttons), sync };
 }
 
+// Whether a key went to a text field, where it's typing rather than a shortcut.
+export function typing(event: KeyboardEvent): boolean {
+    return event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable]") != null;
+}
+
 export function errorText(error: unknown): string {
     if (error && typeof error === "object" && "message" in error && typeof error.message === "string") {
         // 42501: a row-level security or privilege refusal from db/schema.sql's policies.

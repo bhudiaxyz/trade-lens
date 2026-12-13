@@ -1,12 +1,24 @@
 // The instrument panel's price chart: price as a line over a faded area (or as candles), on a linear or log scale,
 // price labels on the left, time labels underneath, and (for one day) the previous close dotted and labelled; volume
 // bars, moving averages, Bollinger Bands, support and resistance, signal markers and dividend and split markers when
-// those studies are on; the user's marked prices; and up to three comparisons, rebased to the first close.
+// those studies are on; the user's marked prices; and up to three comparisons, rebased to the first close, when the
+// price labels turn to percent from the start. Under a mouse, a tag on the price axis follows the pointer, and a drag
+// measures the move between two bars.
 
 import type { Range, Series } from "../../data/market";
-import { bollinger, levels, PERIODS, rebase, sma } from "../../analysis/indicators";
-import { type Signal, signalLabel, signals } from "../../analysis/signals";
-import { invLerp, lerp } from "../../core/math";
+import {
+    barsPerYear,
+    bollinger,
+    DAY_S,
+    isIntraday,
+    levels,
+    PERIODS,
+    rebase,
+    sma,
+    vwap,
+} from "../../analysis/indicators";
+import { type Signal, signalLabel } from "../../analysis/signals";
+import { clamp, invLerp, lerp } from "../../core/math";
 import type { Study } from "../chart-options";
 import { svg } from "../dom";
 import { type Direction, percent } from "../format";
@@ -22,6 +34,7 @@ import {
     type Reading,
     points,
     RIGHT,
+    seriesSignals,
     logTicks,
     ticks,
     timeLabel,
@@ -41,9 +54,72 @@ const MARK_SIZE = 11;
 const LEVELS_SHOWN = 3; // support and resistance lines, the most touched
 const LABEL_GAP = 20; // a line's label is left off if it would overlap another's
 const EVENT_Y = 12; // dividend and split letters' height above the plot's bottom
+const DAILY_PER_YEAR = 200; // bars a year above which they're daily, so SMA 200 is the 200-day average
+const TAG_H = 18; // the price axis tag's height
 
 // The comparisons' classes, in order (instrument.css); a chart takes as many comparisons as there are.
 export const COMPARE_CLASSES = ["compare", "compare-b", "compare-c"] as const;
+
+// Mouse-only extras (touch keeps its drag for the hover readout): a tag on the price axis at the pointer's height,
+// with `tag`'s text (the price there and its gap to the latest close), and a drag across the plot that shades the
+// bars between and labels them with `measure`'s [direction, text]. A click without a drag clears the shading.
+function pointerTools(
+    root: SVGSVGElement,
+    o: {
+        n: number;
+        x: (i: number) => number;
+        plotB: number;
+        valueAt: (sy: number) => number;
+        tag: (v: number) => string;
+        measure: (a: number, b: number) => [Direction, string];
+    }
+): void {
+    const tagBox = svg("rect", { class: "y-tag", x: 0, width: LEFT - 2, height: TAG_H, rx: 3 });
+    const tagText = svg("text", { class: "y-tag-label", x: LEFT - 6, "text-anchor": "end" });
+    const tag = svg("g", { visibility: "hidden", "aria-hidden": "true" }, tagBox, tagText);
+    const band = svg("rect", { class: "measure", y: TOP, height: o.plotB - TOP });
+    const bandText = svg("text", { class: "measure-label", y: TOP + 14, "text-anchor": "middle" });
+    const shade = svg("g", { visibility: "hidden", "aria-hidden": "true" }, band, bandText);
+    root.append(shade, tag);
+    let from: number | null = null;
+
+    // The pointer in viewBox units; the viewBox keeps the aspect, so each axis scales alone.
+    const at = (e: PointerEvent) => {
+        const box = root.getBoundingClientRect();
+        return { sx: ((e.clientX - box.left) / box.width) * W, sy: ((e.clientY - box.top) / box.height) * H };
+    };
+    const bar = (sx: number) => clamp(Math.round(invLerp(LEFT, W - RIGHT, sx) * (o.n - 1)), 0, o.n - 1);
+
+    root.addEventListener("pointermove", (e) => {
+        if (e.pointerType !== "mouse") return;
+        const { sx, sy } = at(e);
+        if (sy < TOP || sy > o.plotB) tag.setAttribute("visibility", "hidden");
+        else {
+            tagBox.setAttribute("y", String(sy - TAG_H / 2));
+            tagText.setAttribute("y", String(sy + 4));
+            tagText.textContent = o.tag(o.valueAt(sy));
+            tag.setAttribute("visibility", "visible");
+        }
+        if (from == null || !(e.buttons & 1)) return;
+        const [a, b] = [Math.min(from, bar(sx)), Math.max(from, bar(sx))];
+        if (a === b) return shade.setAttribute("visibility", "hidden");
+        const [dir, text] = o.measure(a, b);
+        band.setAttribute("x", String(o.x(a)));
+        band.setAttribute("width", String(o.x(b) - o.x(a)));
+        bandText.setAttribute("x", String((o.x(a) + o.x(b)) / 2));
+        bandText.setAttribute("class", `measure-label ${dir}`);
+        bandText.textContent = text;
+        shade.setAttribute("visibility", "visible");
+    });
+    root.addEventListener("pointerdown", (e) => {
+        if (e.pointerType !== "mouse" || e.button !== 0) return;
+        from = bar(at(e).sx);
+        shade.setAttribute("visibility", "hidden");
+        root.setPointerCapture(e.pointerId);
+    });
+    root.addEventListener("pointerup", () => (from = null));
+    root.addEventListener("pointerleave", () => tag.setAttribute("visibility", "hidden"));
+}
 
 export function priceChart(
     series: Series,
@@ -65,23 +141,32 @@ export function priceChart(
     const closes = pts.map((p) => p.c);
     // Candles need opens, highs and lows; a function deployed before it sent them gets the line.
     const candles = opts.studies.has("candles") && series.o != null;
-    const ma = opts.studies.has("ma")
-        ? (
-              [
-                  ["study-a", PERIODS.smaFast],
-                  ["study-c", PERIODS.smaSlow],
-              ] as const
-          ).map(([cls, n]) => ({ cls, n, line: sma(closes, n) }))
-        : [];
+    // Moving averages: SMA 20 and 50, with SMA 200 on daily bars (the long-term trend) and VWAP over one day.
+    const times = pts.map((p) => p.t);
+    const daily = !isIntraday(times) && barsPerYear(times) > DAILY_PER_YEAR;
+    const ma: { cls: string; label: string; line: (number | null)[] }[] = [];
+    if (opts.studies.has("ma")) {
+        ma.push(
+            { cls: "study-a", label: `SMA ${PERIODS.smaFast}`, line: sma(closes, PERIODS.smaFast) },
+            { cls: "study-c", label: `SMA ${PERIODS.smaSlow}`, line: sma(closes, PERIODS.smaSlow) }
+        );
+        if (daily && pts.length > PERIODS.smaLong)
+            ma.push({ cls: "study-m", label: `SMA ${PERIODS.smaLong}`, line: sma(closes, PERIODS.smaLong) });
+        if (opts.range === "1d" && isIntraday(times))
+            ma.push({
+                cls: "study-m",
+                label: "VWAP",
+                line: vwap(
+                    pts.map((p) => p.h),
+                    pts.map((p) => p.l),
+                    closes,
+                    pts.map((p) => p.v)
+                ),
+            });
+    }
     const bands = opts.studies.has("bollinger") ? bollinger(closes) : null;
     const prev = opts.range === "1d" ? opts.previousClose : null;
-    const marks = opts.studies.has("signals")
-        ? signals(
-              closes,
-              pts.map((p) => p.v),
-              series.o ? { o: pts.map((p) => p.o), h: pts.map((p) => p.h), l: pts.map((p) => p.l) } : undefined
-          )
-        : [];
+    const marks = opts.studies.has("signals") ? seriesSignals(series, pts) : [];
     const marksAt = new Map<number, Signal[]>();
     const benches = opts.compare.slice(0, COMPARE_CLASSES.length).map((c, k) => {
         const other = points(c.series);
@@ -125,16 +210,29 @@ export function priceChart(
     const y = (v: number) => lerp(plotB, TOP, invLerp(f(lo), f(hi), f(v)));
     const x = xAxis(pts.length);
 
-    // Tick labels have only the decimals they need ("¥4,000", not "¥4,000.00"), so they fit in LEFT.
-    const tickValues = log ? logTicks(lo, hi, PRICE_TICKS) : ticks(lo, hi, PRICE_TICKS);
+    // Tick labels have only the decimals they need ("¥4,000", not "¥4,000.00"), so they fit in LEFT. With
+    // comparisons they're round percentages from the first close, the scale the lines share.
+    const base = closes[0];
+    const asPercent = benches.length > 0 && base > 0;
+    const fromBase = (v: number) => (v / base - 1) * 100;
+    const tickValues = asPercent
+        ? ticks(fromBase(lo), fromBase(hi), PRICE_TICKS).map((p) => base * (1 + p / 100))
+        : log
+          ? logTicks(lo, hi, PRICE_TICKS)
+          : ticks(lo, hi, PRICE_TICKS);
     const decimals = (v: number) => (String(Number(v.toFixed(10))).split(".")[1] ?? "").length;
     const digits = Math.min(4, Math.max(...tickValues.map(decimals)));
+    const tickLabel = (v: number) => {
+        if (!asPercent) return opts.label(v, digits);
+        const p = Number(fromBase(v).toFixed(6));
+        return `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p).toLocaleString()}%`;
+    };
     for (const v of tickValues) {
         const ty = y(v);
         if (ty < TOP || ty > plotB) continue;
         root.append(
             svg("line", { class: "grid", x1: LEFT, y1: ty, x2: W - RIGHT, y2: ty }),
-            svg("text", { class: "axis", x: LEFT - 8, y: ty + 4, "text-anchor": "end" }, opts.label(v, digits))
+            svg("text", { class: "axis", x: LEFT - 8, y: ty + 4, "text-anchor": "end" }, tickLabel(v))
         );
     }
 
@@ -209,7 +307,7 @@ export function priceChart(
     }
     for (const m of ma) {
         root.append(svg("path", { class: m.cls, d: path(m.line, x, y) }));
-        keys.push([m.cls, `SMA ${m.n}`]);
+        keys.push([m.cls, m.label]);
     }
     for (const b of benches) {
         root.append(svg("path", { class: b.cls, d: path(b.line, x, y) }));
@@ -315,6 +413,21 @@ export function priceChart(
         }
         const notes = [...(marksAt.get(i)?.map(signalLabel) ?? []), ...(eventsAt.get(i) ?? [])];
         return { dots, text, note: notes.join(" · ") || undefined };
+    });
+    pointerTools(root, {
+        n: pts.length,
+        x,
+        plotB,
+        valueAt: (sy) => {
+            const fv = lerp(f(lo), f(hi), invLerp(plotB, TOP, sy));
+            return log ? Math.exp(fv) : fv;
+        },
+        tag: (v) => `${opts.label(v)} ${percent(v / closes[closes.length - 1] - 1)}`,
+        measure: (a, b) => {
+            const days = Math.round((pts[b].t - pts[a].t) / DAY_S);
+            const move = pts[b].c / pts[a].c - 1;
+            return [move >= 0 ? "up" : "down", `${percent(move)} · ${b - a} bars · ${days} days`];
+        },
     });
     root.setAttribute("aria-label", `Price from ${opts.label(closes[0])} to ${opts.label(closes[closes.length - 1])}`);
     return root;

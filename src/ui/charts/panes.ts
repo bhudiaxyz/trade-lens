@@ -1,8 +1,8 @@
 // Indicator panes under the price chart, on the same time axis: RSI with its oversold and overbought lines, MACD
-// with its histogram, and annualised volatility.
+// with its histogram, annualised volatility, and the drawdown from the highest close so far.
 
 import type { Series } from "../../data/market";
-import { barsPerYear, type Line, macd, PERIODS, rsi, RSI_BANDS, volatility } from "../../analysis/indicators";
+import { barsPerYear, drawdown, type Line, macd, PERIODS, rsi, RSI_BANDS, volatility } from "../../analysis/indicators";
 import { invLerp, lerp } from "../../core/math";
 import type { PaneStudy } from "../chart-options";
 import { svg } from "../dom";
@@ -25,7 +25,7 @@ import {
 const H = 120;
 const BOTTOM = 8;
 const PAD = 0.1; // headroom, as a share of the values' span
-const VOLATILITY_TICKS = 3;
+const VALUE_TICKS = 3; // gridlines on a pane without fixed guides
 
 type Plot = { title: string; lines: [string, Line][]; hist?: Line; guides: number[]; scale?: [number, number] };
 
@@ -45,6 +45,8 @@ function plot(study: PaneStudy, closes: number[], times: number[]): Plot {
             guides: [0],
         };
     }
+    if (study === "drawdown")
+        return { title: "Drawdown from the high so far (%)", lines: [["study-b", drawdown(closes)]], guides: [0] };
     return {
         title: `Volatility ${volN} (annualised %)`,
         lines: [["study-a", volatility(closes, barsPerYear(times))]],
@@ -72,7 +74,7 @@ export function studyPane(series: Series, study: PaneStudy, timeZone: string | n
         const pad = (hi - lo || 1) * PAD;
         lo -= pad;
         hi += pad;
-        if (study === "volatility") guides = ticks(lo, hi, VOLATILITY_TICKS);
+        if (study === "volatility" || study === "drawdown") guides = ticks(lo, hi, VALUE_TICKS);
     }
     const y = (v: number) => lerp(H - BOTTOM, TOP, invLerp(lo, hi, v));
     const x = xAxis(pts.length);

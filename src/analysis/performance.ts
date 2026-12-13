@@ -1,5 +1,6 @@
 // Performance over daily bars (oldest first): the move over calendar periods, how closely two instruments' daily
-// moves follow each other, and what followed past signals. Plain maths, no DOM.
+// moves follow each other (and by how much), what followed past signals, and the average move by calendar month.
+// Plain maths, no DOM.
 
 import { DAY_S } from "./indicators";
 import type { Signal, SignalKind } from "./signals";
@@ -10,9 +11,13 @@ const SHARED_MIN = 20; // the fewest shared days a correlation is worked out ove
 
 export const QUARTER_BARS = 63; // about three months of sessions: relative strength and correlation
 
+export const YEAR_BARS = 252; // a year of sessions: beta
+
 export const AHEAD_BARS = 20; // a signal's track record: the move this many bars after it
 
 export type Period = "1w" | "1m" | "3m" | "ytd" | "1y";
+
+export type Month = { month: number; mean: number; higher: number; n: number }; // month: 0 is January
 
 export type Record = { kind: SignalKind; dir: Signal["dir"]; n: number; median: number; higher: number }; // higher: share
 
@@ -40,6 +45,21 @@ const median = (v: number[]) => {
     return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
+// Two instruments' daily moves on the days both traded, matched by UTC day (markets open at different hours), the
+// last `days` of them.
+function pairedMoves(a: { t: number[]; c: number[] }, b: { t: number[]; c: number[] }, days: number): number[][] {
+    const other = new Map(b.t.map((t, i) => [Math.floor(t / DAY_S), b.c[i]]));
+    const pairs: [number, number][] = [];
+    a.t.forEach((t, i) => {
+        const v = other.get(Math.floor(t / DAY_S));
+        if (v != null) pairs.push([a.c[i], v]);
+    });
+    return pairs
+        .slice(1)
+        .map(([x, y], i) => [x / pairs[i][0] - 1, y / pairs[i][1] - 1])
+        .slice(-days);
+}
+
 // The move from the last close at or before the period's start to the latest, as a fraction (0.05 is +5%); null if
 // the bars don't reach back that far.
 export function periodReturn(times: number[], closes: number[], period: Period): number | null {
@@ -53,23 +73,14 @@ export function periodReturn(times: number[], closes: number[], period: Period):
     return base > 0 ? closes[n - 1] / base - 1 : null;
 }
 
-// Pearson correlation of two instruments' daily moves over their last `days` shared trading days (matched by UTC
-// day, as markets open at different hours): 1 moves together, 0 unrelated, -1 opposite. null if they share too few.
+// Pearson correlation of two instruments' daily moves over their last `days` shared trading days: 1 moves together,
+// 0 unrelated, -1 opposite. null if they share too few.
 export function correlation(
     a: { t: number[]; c: number[] },
     b: { t: number[]; c: number[] },
     days: number
 ): number | null {
-    const other = new Map(b.t.map((t, i) => [Math.floor(t / DAY_S), b.c[i]]));
-    const pairs: [number, number][] = [];
-    a.t.forEach((t, i) => {
-        const v = other.get(Math.floor(t / DAY_S));
-        if (v != null) pairs.push([a.c[i], v]);
-    });
-    const moves = pairs
-        .slice(1)
-        .map(([x, y], i) => [x / pairs[i][0] - 1, y / pairs[i][1] - 1])
-        .slice(-days);
+    const moves = pairedMoves(a, b, days);
     if (moves.length < SHARED_MIN) return null;
     const mean = (k: 0 | 1) => moves.reduce((s, m) => s + m[k], 0) / moves.length;
     const [mx, my] = [mean(0), mean(1)];
@@ -104,4 +115,34 @@ export function trackRecord(found: Signal[], closes: number[], ahead: number = A
             higher: g.moves.filter((m) => m > 0).length / g.moves.length,
         }))
         .sort((a, b) => b.n - a.n);
+}
+
+// Beta: how much `a` has moved for each 1% move of `b` (its benchmark), over their last `days` shared days; 1 moves
+// with the market, 2 twice as far, 0.5 half. null if they share too few.
+export function beta(a: { t: number[]; c: number[] }, b: { t: number[]; c: number[] }, days: number): number | null {
+    const moves = pairedMoves(a, b, days);
+    if (moves.length < SHARED_MIN) return null;
+    const mean = (k: 0 | 1) => moves.reduce((s, m) => s + m[k], 0) / moves.length;
+    const [ma, mb] = [mean(0), mean(1)];
+    let cov = 0;
+    let vb = 0;
+    for (const [x, y] of moves) {
+        cov += (x - ma) * (y - mb);
+        vb += (y - mb) ** 2;
+    }
+    return vb ? cov / vb : null;
+}
+
+// From monthly bars: each calendar month's average move, the share of years it ended higher, and how many years.
+// The last bar is left out, as it's the month so far.
+export function seasonality(times: number[], closes: number[]): Month[] {
+    const byMonth: number[][] = Array.from({ length: 12 }, () => []);
+    for (let i = 1; i < closes.length - 1; i++)
+        if (closes[i - 1] > 0) byMonth[new Date(times[i] * 1000).getUTCMonth()].push(closes[i] / closes[i - 1] - 1);
+    return byMonth.map((moves, month) => ({
+        month,
+        n: moves.length,
+        mean: moves.length ? moves.reduce((a, b) => a + b, 0) / moves.length : 0,
+        higher: moves.length ? moves.filter((m) => m > 0).length / moves.length : 0,
+    }));
 }

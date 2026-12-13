@@ -26,9 +26,11 @@ export type Study =
     | "rsi"
     | "macd"
     | "volatility"
-    | "history";
+    | "drawdown"
+    | "history"
+    | "seasonality";
 
-export type PaneStudy = Extract<Study, "rsi" | "macd" | "volatility">;
+export type PaneStudy = Extract<Study, "rsi" | "macd" | "volatility" | "drawdown">;
 
 export const STUDY_LABELS: readonly [Study, string][] = [
     ["candles", "Candles"],
@@ -42,11 +44,14 @@ export const STUDY_LABELS: readonly [Study, string][] = [
     ["rsi", "RSI"],
     ["macd", "MACD"],
     ["volatility", "Volatility"],
+    ["drawdown", "Drawdown"],
     ["history", "History"],
+    ["seasonality", "Seasonality"],
 ];
 
-// Drawn in their own panes under the price chart, in this order; the rest draw on it, except History (a table).
-export const PANE_STUDIES: readonly PaneStudy[] = ["rsi", "macd", "volatility"];
+// Drawn in their own panes under the price chart, in this order; the rest draw on it, except the tables (History and
+// Seasonality).
+export const PANE_STUDIES: readonly PaneStudy[] = ["rsi", "macd", "volatility", "drawdown"];
 
-// Studies Settings offers as defaults: the chart style and indicators, not the History table.
-export const INDICATORS = STUDY_LABELS.filter(([s]) => s !== "history");
+// Studies Settings offers as defaults: the chart style and indicators, not the tables.
+export const INDICATORS = STUDY_LABELS.filter(([s]) => s !== "history" && s !== "seasonality");

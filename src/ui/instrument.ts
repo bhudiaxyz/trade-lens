@@ -1,26 +1,27 @@
 // The instrument panel: name and venue, today's price and move, a price chart over a chosen range with studies and
-// up to three comparisons, what followed the chart's signals, the price history, a grid of key stats with risk from
-// daily bars, and the user's notes and marked prices. Data comes from the market function (src/data/market.ts);
-// fields a source doesn't have are left out.
+// up to three comparisons, a technical summary, what followed the chart's signals, the price history and its
+// seasonality, a grid of key stats with risk from daily bars, and the user's notes and marked prices. Keys 1 to 8 pick
+// the range and c toggles candles. Data comes from the market function (src/data/market.ts); fields a source doesn't
+// have are left out.
 
 import type { Client } from "../data/supabase";
 import { listIndices, type InstrumentSummary, type Watchlist } from "../data/watchlists";
 import { getDetail, getQuotes, QUOTE_TTL_MS, type DetailResponse, type Range } from "../data/market";
 import { atr } from "../analysis/indicators";
-import { AHEAD_BARS, trackRecord } from "../analysis/performance";
-import { signals } from "../analysis/signals";
+import { AHEAD_BARS, type Month, seasonality, trackRecord } from "../analysis/performance";
 import { INDICATORS, PANE_STUDIES, RANGE_LABELS, STUDY_LABELS } from "./chart-options";
 import { studyPane } from "./charts/panes";
 import { COMPARE_CLASSES, priceChart } from "./charts/price";
-import { linkHover, points } from "./charts/shared";
+import { linkHover, points, seriesSignals } from "./charts/shared";
 import { moveBadge } from "./charts/sparkline";
-import { button, el, errorText, statusLine, toggles } from "./dom";
+import { button, el, errorText, statusLine, toggles, typing } from "./dom";
 import { choiceMenu } from "./choice-menu";
 import { change, currencyLabel, direction, marketTime, percent, price, venue } from "./format";
-import { historyTable, rangeBars, statsGrid, trackTable } from "./instrument-tables";
+import { historyTable, rangeBars, seasonTable, statsGrid, summaryCard, trackTable } from "./instrument-tables";
 import { notesCard } from "./instrument-notes";
-import { savedCompare, savedRange, savedStudies, STUDIES_CHANGED } from "./preferences";
+import { benchmarkIn, savedCompare, savedRange, savedStudies, STUDIES_CHANGED } from "./preferences";
 import { DAILY_RANGE } from "./quote-rows";
+import { setTitle } from "./url";
 
 const STOP_ATR = 2; // a stop this many average true ranges under the price, a common volatility stop
 
@@ -42,6 +43,8 @@ export function renderInstrument(
     const benches = new Map<number, { detail: DetailResponse; range: Range }>(); // drawn only while they match `shown`
     let marked: number[] = []; // the user's prices (instrument-notes.ts)
     let risk: [string, string][] = [];
+    let season: Month[] | null = null; // fetched the first time Seasonality is on
+    let seasonAsked = false;
     const lifetime = new AbortController();
 
     const back = button(`← ${list.name}`, onClose, "quiet back", { "aria-label": `Back to ${list.name}` });
@@ -54,7 +57,9 @@ export function renderInstrument(
     const quoteBox = el("div", { class: "quote" }, el("p", { class: "status" }, "Loading prices…"));
     const chartBox = el("div", { class: "chart-box" });
     linkHover(chartBox);
+    const summaryBox = el("div", { class: "summary-box" });
     const trackBox = el("div", { class: "track" });
+    const seasonBox = el("div", { class: "track" });
     const historyBox = el("div", { class: "history" });
     const statsBox = el("div", { class: "stats" });
     const status = statusLine();
@@ -123,7 +128,8 @@ export function renderInstrument(
         );
     }
     syncCompare();
-    listIndices(db)
+    const indicesIn = listIndices(db).catch(() => [] as InstrumentSummary[]);
+    indicesIn
         .then((indices) => {
             if (lifetime.signal.aborted) return;
             const others = indices.filter((i) => i.id !== instrument.id && !candidates.some((c) => c.id === i.id));
@@ -133,7 +139,7 @@ export function renderInstrument(
             syncCompare();
             if (compare.length) void loadCompare();
         })
-        .catch(() => {}); // no indices: the list's instruments can still be compared
+        .catch(() => {}); // no indices: the list's instruments can still be compared, and the summary has no beta
     const compareRow = el(
         "div",
         { class: "compare-row" },
@@ -165,7 +171,9 @@ export function renderInstrument(
         head,
         quoteBox,
         el("div", { class: "chart-card" }, chartBox, ranges.group, studyToggles.group, compareRow),
+        summaryBox,
         trackBox,
+        seasonBox,
         historyBox,
         statsBox,
         notesCard(
@@ -221,10 +229,23 @@ export function renderInstrument(
         redraw();
     }
 
-    // The average true range over daily bars (often cached by the list's own fetch), whatever the chart's range.
-    getQuotes(db, [instrument], DAILY_RANGE)
-        .then(([d]) => {
+    // From daily bars (often cached by the list's own fetch), whatever the chart's range: the technical summary,
+    // with beta and correlation against the benchmark, and the risk rows from the average true range.
+    indicesIn
+        .then((indices) => {
+            const bench = benchmarkIn(indices.filter((i) => i.id !== instrument.id));
+            return getQuotes(db, bench ? [instrument, bench] : [instrument], DAILY_RANGE).then((bars) => ({
+                bars,
+                bench,
+            }));
+        })
+        .then(({ bars: [d, b], bench }) => {
             const pts = d ? points(d.series) : [];
+            if (lifetime.signal.aborted || !d || pts.length < 2) return;
+            const benchPts = b ? points(b.series) : [];
+            summaryBox.replaceChildren(
+                summaryCard(pts, d.quote, bench && benchPts.length > 1 ? { symbol: bench.symbol, pts: benchPts } : null)
+            );
             const a = atr(
                 pts.map((p) => p.h),
                 pts.map((p) => p.l),
@@ -240,7 +261,7 @@ export function renderInstrument(
             ];
             renderStats();
         })
-        .catch(() => {}); // no daily bars, no risk rows
+        .catch(() => {}); // no daily bars, no summary or risk rows
 
     function renderStats(): void {
         if (!last) return;
@@ -263,6 +284,9 @@ export function renderInstrument(
         const when = q.marketTime
             ? `${q.marketOpen ? "As of" : "Closed:"} ${marketTime(q.marketTime, q.timezone)}`
             : "";
+        // The tab's title carries the price, so it can be watched from another tab.
+        const pct = q.price != null && q.previousClose ? percent((q.price - q.previousClose) / q.previousClose) : "";
+        setTitle(`${instrument.symbol} ${money(q.currency)(q.price)} ${pct}`.trim(), list.name);
         quoteBox.replaceChildren(
             el("div", { class: "quote-line" }, el("span", { class: "last" }, money(d.quote.currency)(q.price)), moved),
             el("p", { class: "as-of" }, [when, currencyLabel(q.currency, instrument.kind)].filter(Boolean).join(" · "))
@@ -297,11 +321,7 @@ export function renderInstrument(
         );
         if (studies.has("signals")) {
             const pts = points(d.series);
-            const found = signals(
-                pts.map((p) => p.c),
-                pts.map((p) => p.v),
-                d.series.o ? { o: pts.map((p) => p.o), h: pts.map((p) => p.h), l: pts.map((p) => p.l) } : undefined
-            );
+            const found = seriesSignals(d.series, pts);
             trackBox.replaceChildren(
                 el("h3", {}, "Signal track record"),
                 trackTable(
@@ -313,8 +333,56 @@ export function renderInstrument(
                 )
             );
         } else trackBox.replaceChildren();
+        // Seasonality needs the long history in monthly bars, fetched once, when it's first switched on.
+        if (studies.has("seasonality") && !seasonAsked) {
+            seasonAsked = true;
+            seasonBox.replaceChildren(el("p", { class: "hint" }, "Loading monthly prices…"));
+            getQuotes(db, [instrument], "max")
+                .then(([m]) => {
+                    const pts = m ? points(m.series) : [];
+                    season = seasonality(
+                        pts.map((p) => p.t),
+                        pts.map((p) => p.c)
+                    );
+                })
+                .catch(() => (season = []))
+                .finally(() => !lifetime.signal.aborted && redraw());
+        }
+        seasonBox.replaceChildren(
+            ...(studies.has("seasonality") && season
+                ? [el("h3", {}, "Seasonality"), seasonTable(season)]
+                : studies.has("seasonality")
+                  ? [el("p", { class: "hint" }, "Loading monthly prices…")]
+                  : [])
+        );
         historyBox.replaceChildren(...(studies.has("history") ? [historyTable(d, money(d.quote.currency))] : []));
     }
+
+    // Keys for the chart, outside text fields and dialogs: 1 to 8 pick a range (1D to MAX), c switches candles.
+    addEventListener(
+        "keydown",
+        (event) => {
+            if (
+                typing(event) ||
+                event.ctrlKey ||
+                event.metaKey ||
+                event.altKey ||
+                document.querySelector("dialog[open]")
+            )
+                return;
+            const pick = RANGE_LABELS[Number(event.key) - 1];
+            if (pick && /^[1-8]$/.test(event.key)) {
+                range = pick[0];
+                ranges.sync();
+                void load();
+            } else if (event.key === "c") {
+                if (!studies.delete("candles")) studies.add("candles");
+                studyToggles.sync();
+                redraw();
+            }
+        },
+        { signal: lifetime.signal }
+    );
 
     // The panel's prices refresh with the watchlist's, while the tab is visible.
     const refresh = setInterval(() => {

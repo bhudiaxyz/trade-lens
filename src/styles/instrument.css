@@ -292,6 +292,48 @@
     stroke: var(--study-c);
 }
 
+/* SMA 200 on daily bars, VWAP on one day's: long references in a quieter colour. */
+.chart .study-m {
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 1.4;
+    stroke-dasharray: 8 3;
+    vector-effect: non-scaling-stroke;
+}
+
+.chart .legend .study-m,
+.chart .hover-label .study-m,
+.chart .hover-dot.study-m {
+    fill: var(--muted);
+    stroke: none;
+}
+
+/* Under a mouse: the price at the pointer on the axis, and a dragged span's shading and move. */
+.chart .y-tag {
+    fill: var(--raise);
+    stroke: var(--rule-hover);
+}
+
+.chart .y-tag-label {
+    fill: var(--text);
+    font-size: 11px;
+}
+
+.chart .measure {
+    fill: var(--text);
+    opacity: 0.08;
+}
+
+.chart .measure-label {
+    fill: var(--dir);
+    font-size: 13px;
+    font-weight: 600;
+    paint-order: stroke;
+    stroke: var(--deck);
+    stroke-width: 4px;
+    stroke-linejoin: round;
+}
+
 .chart .dashed {
     stroke-dasharray: 5 4;
 }
@@ -393,6 +435,7 @@
 
 /* The signal track record, the notes card: titled sections between the chart and the stats. */
 .track h3,
+.summary h3,
 .notes-card h3 {
     margin: 0 0 0.5rem;
     font-size: var(--text-lg);
@@ -429,6 +472,45 @@
 
 .track-record .dir.down {
     color: var(--down);
+}
+
+/* The technical summary: label and value pairs in two columns, as the stats. */
+.summary dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 0 1.5rem;
+    margin: 0;
+}
+
+.summary dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.35rem 0;
+    border-bottom: 1px solid var(--row-rule);
+}
+
+.summary dt {
+    color: var(--muted);
+}
+
+.summary dd {
+    margin: 0;
+    font-weight: 600;
+}
+
+.summary .dir,
+.season .dir {
+    color: var(--dir);
+}
+
+.season td {
+    text-align: center;
+}
+
+.season td.dir {
+    background: color-mix(in srgb, var(--dir) var(--heat), transparent);
+    color: var(--text);
 }
 
 .notes-card {
@@ -517,13 +599,37 @@
 }
 
 .stats {
+    container-type: inline-size;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-    gap: 0 1.5rem;
+    grid-template-columns: minmax(0, 1fr);
 }
 
 .stats dl {
     margin: 0;
+}
+
+/* The key stats flow down up to three balanced columns, as many as fit, so no column is left short a row. */
+.stats dl.facts {
+    columns: 3 14rem;
+    column-gap: 1.5rem;
+}
+
+.stats dl.facts > div {
+    break-inside: avoid;
+}
+
+/* ATR, ATR % and the stop share one full-width line where the panel has room for three label and value pairs,
+   and stack where it doesn't (the panel's width, not the viewport's, as the rail takes a share). */
+.stats dl.risk {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 1.5rem;
+}
+
+@container (max-width: 40rem) {
+    .stats dl.risk {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 /* Day's and 52-week range: low, a track with a marker at the price, high. */

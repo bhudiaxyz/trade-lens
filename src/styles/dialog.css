@@ -1,4 +1,4 @@
-/* Dialogs: Settings (a menu and its pages), and ask() (ui/dialog.ts) in place of the browser's confirm and prompt */
+/* Dialogs: Settings (a menu and its pages), Help (the keyboard shortcuts), and ask() (ui/dialog.ts) in place of the browser's confirm and prompt */
 
 .dialog {
     width: min(92vw, 22rem);
@@ -10,8 +10,50 @@
     box-shadow: 0 24px 60px var(--shadow);
 }
 
-.dialog.settings {
+.dialog.settings,
+.dialog.help {
     width: min(92vw, 27rem);
+}
+
+/* Help: a group heading, then a row per shortcut, the keys in a fixed column and what they do beside them. */
+.dialog .keys h3 {
+    margin: 0 0 0.35rem;
+    font-size: var(--text-sm);
+    color: var(--muted);
+}
+
+.dialog .keys dl {
+    margin: 0;
+}
+
+.dialog .keys dl > div {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    gap: 0.75rem;
+    padding: 0.35rem 0;
+    border-bottom: 1px solid var(--row-rule);
+}
+
+.dialog .keys dt {
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.dialog .keys dd {
+    margin: 0;
+}
+
+.dialog kbd {
+    display: inline-block;
+    min-width: 1.6em;
+    padding: 0 0.35em;
+    font: inherit;
+    font-size: var(--text-sm);
+    text-align: center;
+    color: var(--text);
+    border: 1px solid var(--rule);
+    border-bottom-width: 2px;
+    border-radius: 4px;
 }
 
 .dialog::backdrop {

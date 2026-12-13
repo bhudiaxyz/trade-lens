@@ -8,7 +8,7 @@ import { clamp } from "../core/math";
 import type { InstrumentSummary } from "../data/watchlists";
 import type { Point } from "./charts/shared";
 import { button, el, toggles } from "./dom";
-import { direction, percent } from "./format";
+import { direction, percent, ratio } from "./format";
 
 const CORRELATION_MAX = 12; // instruments in the matrix: more don't fit a panel
 
@@ -19,6 +19,9 @@ const CSV_FORMULA = /^[=+\-@\t\r]/; // spreadsheets run a cell starting with the
 
 export type Column = "1d" | Period;
 
+// The returns table's columns: the moves, then where the price sits and how it's trading.
+type Key = Column | "high" | "relvol" | "rs" | "atr";
+
 // What the views know about one instrument: today's price and move from the quote, the rest from its daily bars.
 export type RowStat = {
     item: InstrumentSummary;
@@ -27,22 +30,45 @@ export type RowStat = {
     change: number | null; // today's move, as a fraction
     returns: Partial<Record<Period, number | null>>;
     rs: number | null; // relative strength over three months (quote-rows.ts)
+    fromHigh: number | null; // the price against its 52-week high, as a fraction (-0.1 is 10% under it)
+    relVol: number | null; // the latest bar's volume against its 20-bar average (2 is twice)
+    atrPct: number | null; // the average true range as a share of the price
     daily: Point[];
     signal: string | null; // the latest recent signal, in words
 };
 
 export const COLUMNS: readonly [Column, string][] = [["1d", "1D"], ...PERIOD_LABELS];
 
+const KEYS: readonly [Key, string][] = [
+    ...COLUMNS,
+    ["high", "From 52W high"],
+    ["relvol", "Rel. vol."],
+    ["rs", "RS 3M"],
+    ["atr", "ATR %"],
+];
+
 // The move a heatmap tile shows at full strength, per period: a day's moves are smaller than a year's.
 const HEAT_FULL: Record<Column, number> = { "1d": 0.03, "1w": 0.06, "1m": 0.1, "3m": 0.2, ytd: 0.3, "1y": 0.4 };
 
-let sortBy: { col: Column; desc: boolean } = { col: "1d", desc: true }; // for the session, across lists
+let sortBy: { col: Key; desc: boolean } = { col: "1d", desc: true }; // for the session, across lists
 let heatOn: Column = "1d";
 
-const value = (s: RowStat, col: Column) => (col === "1d" ? s.change : (s.returns[col] ?? null));
+const value = (s: RowStat, col: Key): number | null => {
+    if (col === "1d") return s.change;
+    if (col === "high") return s.fromHigh;
+    if (col === "relvol") return s.relVol;
+    if (col === "rs") return s.rs;
+    if (col === "atr") return s.atrPct;
+    return s.returns[col] ?? null;
+};
 
-const cell = (v: number | null) =>
-    el("td", { class: `dir ${direction(1, v == null ? 1 : 1 + v)}` }, v == null ? "—" : percent(v));
+// Moves are coloured by direction; relative volume and ATR are sizes, so they aren't.
+const cell = (v: number | null, col: Key) => {
+    if (v == null) return el("td", {}, "—");
+    if (col === "relvol") return el("td", {}, `${v.toFixed(1)}×`);
+    if (col === "atr") return el("td", {}, percent(v).replace(/^\+/, ""));
+    return el("td", { class: `dir ${direction(1, 1 + v)}` }, percent(v));
+};
 
 // The symbol as a button that opens the instrument (data-id: the rows' selection and j/k keys find it).
 const openButton = (
@@ -64,14 +90,15 @@ const lastAbove = (pts: Point[], n: number): boolean | null => {
     return avg == null ? null : pts[pts.length - 1].c > avg;
 };
 
-// Each instrument's move over each period, sorted by a column (click its heading; again to reverse).
+// Each instrument's move over each period, how far it is from its 52-week high, its relative volume, strength and
+// ATR; sorted by a column (click its heading; again to reverse).
 export function returnsTable(stats: RowStat[], open: (item: InstrumentSummary) => void, ready: boolean): HTMLElement {
     const wrap = el("div", { class: "returns-scroll", tabindex: "0", role: "region", "aria-label": "Returns" });
-    const draw = (focus?: Column) => {
+    const draw = (focus?: Key) => {
         const { col, desc } = sortBy;
         const rank = (s: RowStat) => value(s, col) ?? (desc ? -Infinity : Infinity);
         const sorted = [...stats].sort((a, b) => (desc ? rank(b) - rank(a) : rank(a) - rank(b)));
-        const heads = COLUMNS.map(([c, label]) => {
+        const heads = KEYS.map(([c, label]) => {
             const b = button(label, () => {
                 sortBy = { col: c, desc: c === col ? !desc : true };
                 draw(c);
@@ -96,7 +123,7 @@ export function returnsTable(stats: RowStat[], open: (item: InstrumentSummary) =
                         el("span", { class: "name" }, s.item.name)
                     )
                 ),
-                ...COLUMNS.map(([c]) => cell(c === "1d" || ready ? value(s, c) : null))
+                ...KEYS.map(([c]) => cell(c === "1d" || ready ? value(s, c) : null, c))
             )
         );
         wrap.replaceChildren(
@@ -165,11 +192,7 @@ export function correlationMatrix(stats: RowStat[], ready: boolean): HTMLElement
             el("th", { scope: "row", title: s.item.name }, s.item.symbol),
             ...used.map((_, j) => {
                 const r = i === j ? 1 : correlation(series[i], series[j], QUARTER_BARS);
-                const td = el(
-                    "td",
-                    { class: r == null ? "" : r >= 0 ? "pos" : "neg" },
-                    r == null ? "—" : `${r < -0.005 ? "−" : ""}${Math.abs(r).toFixed(2)}`
-                );
+                const td = el("td", { class: r == null ? "" : r >= 0 ? "pos" : "neg" }, r == null ? "—" : ratio(r));
                 if (r != null) td.style.setProperty("--heat", `${Math.abs(r) * HEAT_RANGE}%`);
                 return td;
             })
@@ -228,7 +251,7 @@ export function downloadCsv(name: string, stats: RowStat[], benchmark: string | 
     const pct = (v: number | null | undefined) => (v == null ? "" : (v * 100).toFixed(2));
     const head = ["Symbol", "Name", "Exchange", "Price", "Currency", ...COLUMNS.map(([, l]) => `${l} %`)];
     if (benchmark) head.push(`3M vs ${benchmark} %`);
-    head.push("Latest signal");
+    head.push("From 52W high %", "Rel. volume", "ATR %", "Latest signal");
     const lines = stats.map((s) =>
         [
             text(s.item.symbol),
@@ -238,6 +261,9 @@ export function downloadCsv(name: string, stats: RowStat[], benchmark: string | 
             text(s.currency ?? ""),
             ...COLUMNS.map(([c]) => pct(value(s, c))),
             ...(benchmark ? [pct(s.rs)] : []),
+            pct(s.fromHigh),
+            s.relVol == null ? "" : s.relVol.toFixed(2),
+            pct(s.atrPct),
             text(s.signal ?? ""),
         ].join(",")
     );

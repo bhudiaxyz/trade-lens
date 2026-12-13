@@ -4,6 +4,7 @@
 import type { Range, Series } from "../../data/market";
 
 import { isIntraday, type Line } from "../../analysis/indicators";
+import { type Signal, signals } from "../../analysis/signals";
 import { clamp, invLerp, lerp } from "../../core/math";
 
 import { svg } from "../dom";
@@ -40,6 +41,15 @@ export function points(series: Series): Point[] {
         out.push({ t, c, v: series.v[i] ?? 0, o, h: Math.max(h, o, c), l: Math.min(l, o, c) });
     });
     return out;
+}
+
+// The signals on a series' points, with gaps only where the source sends opens (points() fills them in otherwise).
+export function seriesSignals(series: Series, pts: Point[] = points(series)): Signal[] {
+    return signals(
+        pts.map((p) => p.c),
+        pts.map((p) => p.v),
+        series.o ? { o: pts.map((p) => p.o), h: pts.map((p) => p.h), l: pts.map((p) => p.l) } : undefined
+    );
 }
 
 // x for the i-th of n points across the plot.

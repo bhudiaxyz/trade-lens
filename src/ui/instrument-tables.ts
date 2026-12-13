@@ -1,13 +1,18 @@
 // The instrument panel's tables, each built from market data alone: where the price sits in its day's and 52-week
-// ranges, the key stats grid, the price history, and what followed each kind of signal on the chart.
+// ranges, the key stats grid, the price history, what followed each kind of signal on the chart, a technical summary
+// from the daily bars, and the average move by calendar month.
 
-import { isIntraday } from "../analysis/indicators";
-import type { Record } from "../analysis/performance";
+import { isIntraday, macd, PERIODS, rsi, RSI_BANDS, sma } from "../analysis/indicators";
+import { beta, correlation, type Month, QUARTER_BARS, type Record, YEAR_BARS } from "../analysis/performance";
 import { signalType } from "../analysis/signals";
 import { clamp } from "../core/math";
-import type { DetailResponse } from "../data/market";
+import type { DetailResponse, Quote } from "../data/market";
+import type { Point } from "./charts/shared";
 import { el } from "./dom";
-import { change, compact, date, direction, marketTime, percent } from "./format";
+import { change, compact, date, direction, marketTime, MONTHS, percent, ratio } from "./format";
+
+const SEASON_FULL = 0.05; // a month's average move that tints its cell fully
+const SEASON_TINT = 60; // that tint, in percent of the direction's colour
 
 type Money = (v: number | null | undefined) => string;
 
@@ -39,14 +44,15 @@ export function rangeBars(d: DetailResponse, money: Money): HTMLElement {
     return el("div", { class: "range-bars" }, ...bars);
 }
 
-// Columns of label and value, as finance sites lay them out, with `risk` (from daily bars) as the last; rows the
-// source doesn't have are left out.
+// Label and value pairs, grouped as finance sites lay them out (the day, then dividends and valuation, then the
+// company), flowing down as many columns as fit (.facts); `risk` (from daily bars) is a line of its own after them.
+// Rows the source doesn't have are left out.
 export function statsGrid(d: DetailResponse, money: Money, risk: [string, string][] = []): HTMLElement[] {
     const q = d.quote;
     const s = d.stats;
     const m = (v: number | null | undefined) => (v == null ? null : money(v));
     const n = (v: number | null | undefined) => (v == null ? null : compact(v));
-    const columns: [string, string | null][][] = [
+    const groups: [string, string | null][][] = [
         [
             ["Open", m(q.open)],
             ["High", m(q.dayHigh)],
@@ -65,17 +71,19 @@ export function statsGrid(d: DetailResponse, money: Money, risk: [string, string
         ],
         [
             ["EPS", m(s?.eps)],
-            ["Beta", s?.beta != null ? s.beta.toFixed(2) : null],
+            ["Beta", s?.beta != null ? ratio(s.beta) : null],
             ["Shares outstanding", n(s?.sharesOutstanding)],
             ["No. of employees", n(s?.employees)],
             ["Next earnings", s?.earningsDate != null ? date(s.earningsDate) : null],
         ],
-        risk,
     ];
-    return columns
-        .map((rows) => rows.filter((r): r is [string, string] => r[1] != null))
-        .filter((rows) => rows.length)
-        .map((rows) => el("dl", {}, ...rows.map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, v)))));
+    const list = (cls: string, rows: [string, string | null][]) => {
+        const cells = rows
+            .filter((r): r is [string, string] => r[1] != null)
+            .map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, v)));
+        return cells.length ? [el("dl", { class: cls }, ...cells)] : [];
+    };
+    return [...list("facts", groups.flat()), ...list("risk", risk)];
 }
 
 // Each bar of the range, newest first: when, close, change on the bar before, volume. Scrolls inside its box.
@@ -138,5 +146,94 @@ export function trackTable(records: Record[], ahead: number): HTMLElement {
         { class: "track-record" },
         el("table", {}, el("thead", {}, el("tr", {}, ...head)), el("tbody", {}, ...rows)),
         el("p", { class: "hint" }, "What followed past signals on this chart's range. It isn't a forecast or advice.")
+    );
+}
+
+// Where the instrument stands, from its daily closes: against its 50- and 200-day averages, its RSI and MACD, how far
+// it is from its 52-week high and low, and (with a benchmark) its beta and correlation against it.
+export function summaryCard(daily: Point[], q: Quote, bench: { symbol: string; pts: Point[] } | null): HTMLElement {
+    const closes = daily.map((p) => p.c);
+    const last = closes[closes.length - 1];
+    const rows: [string, string, string?][] = []; // label, value, direction class
+    const vs = (n: number) => {
+        const avg = sma(closes, n).at(-1);
+        if (avg) rows.push([`Against its ${n}-day average`, percent(last / avg - 1), direction(avg, last)]);
+    };
+    vs(PERIODS.smaSlow);
+    vs(PERIODS.smaLong);
+    const r = rsi(closes).at(-1);
+    if (r != null) {
+        const [low, high] = RSI_BANDS;
+        const zone = r >= high ? "overbought" : r <= low ? "oversold" : "neutral";
+        rows.push([`RSI ${PERIODS.rsi}`, `${Math.round(r)}, ${zone}`]);
+    }
+    const m = macd(closes);
+    const [line, signal] = [m.macd.at(-1), m.signal.at(-1)];
+    if (line != null && signal != null)
+        rows.push(["MACD", line >= signal ? "Above its signal" : "Below its signal", line >= signal ? "up" : "down"]);
+    if (q.price != null && q.fiftyTwoWeekHigh)
+        rows.push(["From 52-week high", percent(q.price / q.fiftyTwoWeekHigh - 1), "down"]);
+    if (q.price != null && q.fiftyTwoWeekLow)
+        rows.push(["From 52-week low", percent(q.price / q.fiftyTwoWeekLow - 1), "up"]);
+    if (bench) {
+        const a = { t: daily.map((p) => p.t), c: closes };
+        const b = { t: bench.pts.map((p) => p.t), c: bench.pts.map((p) => p.c) };
+        const bt = beta(a, b, YEAR_BARS);
+        const cr = correlation(a, b, QUARTER_BARS);
+        if (bt != null) rows.push([`Beta against ${bench.symbol}, 1 year`, ratio(bt)]);
+        if (cr != null) rows.push([`Correlation with ${bench.symbol}, 3 months`, ratio(cr)]);
+    }
+    return el(
+        "section",
+        { class: "summary", "aria-labelledby": "summary-title" },
+        el("h3", { id: "summary-title" }, "Technical summary"),
+        el(
+            "dl",
+            {},
+            ...rows.map(([k, v, dir]) =>
+                el("div", {}, el("dt", {}, k), el("dd", dir ? { class: `dir ${dir}` } : {}, v))
+            )
+        ),
+        el("p", { class: "hint" }, "From daily closes. It describes where the price stands, not where it's going.")
+    );
+}
+
+// Each calendar month's average move over the instrument's history, tinted by direction and size, with how many of
+// its years it ended higher.
+export function seasonTable(months: Month[]): HTMLElement {
+    const years = Math.max(...months.map((m) => m.n));
+    if (years < 2) return el("p", { class: "hint" }, "Seasonality needs at least two years of monthly prices.");
+    const cells = months.map((m) => {
+        const td = el(
+            "td",
+            {
+                class: m.n ? `dir ${direction(1, 1 + m.mean)}` : "",
+                title: m.n ? `Higher in ${Math.round(m.higher * m.n)} of ${m.n} years` : "",
+            },
+            m.n ? percent(m.mean) : "—"
+        );
+        td.style.setProperty("--heat", `${Math.min(1, Math.abs(m.mean) / SEASON_FULL) * SEASON_TINT}%`);
+        return td;
+    });
+    const higher = months.map((m) => el("td", {}, m.n ? `${Math.round(m.higher * 100)}%` : "—"));
+    return el(
+        "div",
+        { class: "season" },
+        el(
+            "div",
+            { class: "returns-scroll", tabindex: "0", role: "region", "aria-label": "Seasonality" },
+            el(
+                "table",
+                {},
+                el("thead", {}, el("tr", {}, el("td"), ...MONTHS.map((name) => el("th", { scope: "col" }, name)))),
+                el(
+                    "tbody",
+                    {},
+                    el("tr", {}, el("th", { scope: "row" }, "Average move"), ...cells),
+                    el("tr", {}, el("th", { scope: "row" }, "Ended higher"), ...higher)
+                )
+            )
+        ),
+        el("p", { class: "hint" }, `Over ${years} years of monthly closes. Past seasons don't promise future ones.`)
     );
 }

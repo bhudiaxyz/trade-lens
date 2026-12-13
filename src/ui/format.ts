@@ -4,7 +4,7 @@ const FLAT_BELOW = 0.00005; // a move under 0.005% rounds to 0.00%, so it shows 
 
 const SYMBOLS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£", JPY: "¥", CAD: "C$", AUD: "A$", HKD: "HK$" };
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 export type Direction = "up" | "down" | "flat";
 
 const fixed = (v: number, digits = 2) =>
@@ -31,6 +31,11 @@ export function price(value: number | null | undefined, currency: string | null,
 
 export function change(value: number, digits = 2): string {
     return `${value > 0 ? "+" : value < 0 ? "−" : ""}${fixed(Math.abs(value), digits)}`;
+}
+
+// A beta or correlation: two places, a true minus and none on what rounds to zero.
+export function ratio(value: number): string {
+    return `${value < -0.005 ? "−" : ""}${fixed(Math.abs(value), 2)}`;
 }
 
 export function percent(fraction: number): string {

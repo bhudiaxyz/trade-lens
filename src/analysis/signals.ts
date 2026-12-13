@@ -1,7 +1,7 @@
 // Signals: bars where an indicator crossed a level or another line, found over a run of closes and volumes (oldest
 // first, no gaps), and gaps over opens, highs and lows where the source has them. They record what happened, with the way the cross went; they aren't predictions or advice.
 
-import { bollinger, type Line, macd, PERIODS, rsi, RSI_BANDS, sma } from "./indicators";
+import { bollinger, type Line, macd, PERIODS, priorExtreme, rsi, RSI_BANDS, sma } from "./indicators";
 
 export const VOLUME_SPIKE = 2; // volume at least this many times its trailing average
 
@@ -9,7 +9,7 @@ export const VOLUME_AVERAGE = 20; // bars in that average
 
 export const GAP_MIN = 0.01; // an open at least this share beyond the bar before's high or low
 
-export type SignalKind = "ma" | "macd" | "rsi" | "bollinger" | "volume" | "gap";
+export type SignalKind = "ma" | "macd" | "rsi" | "bollinger" | "breakout" | "volume" | "gap";
 
 export type Signal = { i: number; kind: SignalKind; dir: "up" | "down"; ratio?: number }; // ratio: volume's multiple, a gap's size
 
@@ -19,6 +19,7 @@ export const SIGNAL_CODES: Record<SignalKind, string> = {
     macd: "MACD",
     rsi: "RSI",
     bollinger: "BB",
+    breakout: "20D",
     volume: "Vol",
     gap: "Gap",
 };
@@ -29,6 +30,7 @@ export const SIGNAL_NAMES: readonly [SignalKind, string][] = [
     ["macd", "MACD"],
     ["rsi", "RSI"],
     ["bollinger", "Bollinger Bands"],
+    ["breakout", "20-day breakouts"],
     ["volume", "Volume spikes"],
     ["gap", "Gaps"],
 ];
@@ -70,6 +72,13 @@ export function signals(
     out.push(...into(r, high, "up", "rsi"), ...into(r, low, "down", "rsi"));
     out.push(...into(closes, bands.upper, "up", "bollinger"), ...into(closes, bands.lower, "down", "bollinger"));
 
+    // A close beyond the range of the bars before: the first of a run of new highs or lows, not each one.
+    const n = PERIODS.breakout;
+    out.push(
+        ...into(closes, priorExtreme(closes, n, 1), "up", "breakout"),
+        ...into(closes, priorExtreme(closes, n, -1), "down", "breakout")
+    );
+
     let sum = 0;
     volumes.forEach((v, i) => {
         if (i >= VOLUME_AVERAGE) {
@@ -104,6 +113,8 @@ export function signalType(kind: SignalKind, dir: Signal["dir"]): string {
             return up ? "RSI into overbought" : "RSI into oversold";
         case "bollinger":
             return up ? "Close above the upper band" : "Close below the lower band";
+        case "breakout":
+            return up ? `New ${PERIODS.breakout}-bar high` : `New ${PERIODS.breakout}-bar low`;
         case "volume":
             return `Volume spike on ${up ? "an up" : "a down"} bar`;
         case "gap":
@@ -127,6 +138,8 @@ export function signalLabel(s: Signal): string {
             return up ? `RSI above ${high} (overbought)` : `RSI below ${low} (oversold)`;
         case "bollinger":
             return `Closed ${up ? "above the upper" : "below the lower"} Bollinger Band`;
+        case "breakout":
+            return `Closed ${up ? "above" : "below"} the ${up ? "highest" : "lowest"} close of the ${PERIODS.breakout} bars before`;
         case "volume":
             return `Volume ${(s.ratio ?? VOLUME_SPIKE).toFixed(1)}× its ${VOLUME_AVERAGE}-bar average`;
         case "gap":

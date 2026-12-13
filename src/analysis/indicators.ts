@@ -10,7 +10,8 @@ export const PERIODS = {
     bollinger: { n: 20, k: 2 },
     volatility: 20,
     atr: 14,
-    smaLong: 200, // the long-term trend, for a list's breadth
+    smaLong: 200, // the long-term trend: a list's breadth, the panel's summary, the 1Y chart
+    breakout: 20, // a close beyond the highest or lowest of this many bars before
 } as const;
 
 export const RSI_BANDS = [30, 70] as const; // oversold, overbought
@@ -195,4 +196,30 @@ export function levels(highs: number[], lows: number[], count: number): { price:
         .sort((a, b) => b.touches - a.touches)
         .slice(0, count)
         .map((c) => ({ price: c.sum / c.touches, touches: c.touches }));
+}
+
+// How far each close is below the highest close so far, in percent (0 at a new high, -25 a quarter down).
+export function drawdown(closes: number[]): Line {
+    let peak = -Infinity;
+    return closes.map((c) => {
+        peak = Math.max(peak, c);
+        return peak > 0 ? (c / peak - 1) * 100 : null;
+    });
+}
+
+// The volume-weighted average price so far, from each bar's typical price ((high + low + close) / 3); for one day's
+// intraday bars, where it's the usual reference. null until there's been volume.
+export function vwap(highs: number[], lows: number[], closes: number[], volumes: number[]): Line {
+    let pv = 0;
+    let vol = 0;
+    return closes.map((c, i) => {
+        pv += ((highs[i] + lows[i] + c) / 3) * volumes[i];
+        vol += volumes[i];
+        return vol > 0 ? pv / vol : null;
+    });
+}
+
+// The highest (`dir` 1) or lowest (-1) close of the n bars before each, null until there are n.
+export function priorExtreme(closes: number[], n: number, dir: 1 | -1): Line {
+    return closes.map((_, i) => (i < n ? null : (dir > 0 ? Math.max : Math.min)(...closes.slice(i - n, i))));
 }

@@ -22,29 +22,30 @@ import { getQuotes, QUOTE_TTL_MS } from "../data/market";
 import { SIGNAL_NAMES, type SignalKind } from "../analysis/signals";
 import { clamp } from "../core/math";
 import { ask } from "./dialog";
-import { button, el, errorText, statusLine, toggles } from "./dom";
+import { button, el, errorText, statusLine, toggles, typing } from "./dom";
 import { renderInstrument } from "./instrument";
 import { instrumentSearch, SEARCH_ID } from "./instrument-search";
-import { savedCompare } from "./preferences";
+import { benchmarkIn } from "./preferences";
 import { indexTicker } from "./ticker";
-import { DAILY_RANGE, quoteRows, type QuoteRows, RECENT_BARS, recentSignals } from "./quote-rows";
+import { DAILY_RANGE, quoteRows, type QuoteRows, RECENT_BARS, recentSignals, strength } from "./quote-rows";
 import { listKey, placeInUrl, writePlace } from "./url";
 
 const SCREENER_SLUG = "signals"; // its ?list= key; a curated list can't take it (see load)
-
-const FALLBACK_BENCHMARK = "SPX"; // for relative strength, when Settings has no default comparison
 
 const PRICE_WAIT_MS = 6000; // the most start-up waits for the first prices before showing the rows without them
 
 const NEAR_52W = 0.02; // the screener's "near a 52-week high or low": within this share of it
 
-// What the screener can pick out: the signal kinds, and prices near their 52-week extremes.
-type Screen = SignalKind | "high" | "low";
+const LEADER_SHARE = 0.25; // the screener's leaders: this top share by relative strength, if ahead of the benchmark
+
+// What the screener can pick out: the signal kinds, prices near their 52-week extremes, and the strongest.
+type Screen = SignalKind | "high" | "low" | "leader";
 
 const SCREENS: readonly [Screen, string][] = [
     ...SIGNAL_NAMES,
     ["high", "Near 52-week high"],
     ["low", "Near 52-week low"],
+    ["leader", "Leaders"],
 ];
 
 const screensOn = new Set<Screen>(); // for the session; none on shows every hit
@@ -119,10 +120,8 @@ export async function mountWatchlists(
     addEventListener(
         "keydown",
         (event) => {
-            const typing =
-                event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable]");
             const search = document.getElementById(SEARCH_ID);
-            if (typing || event.ctrlKey || event.metaKey || event.altKey) return;
+            if (typing(event) || event.ctrlKey || event.metaKey || event.altKey) return;
             if (event.key === "/" && search) {
                 event.preventDefault();
                 search.focus();
@@ -160,10 +159,6 @@ export async function mountWatchlists(
         next.focus();
     }
 
-    // Settings' default comparison, else the S&P 500, if the catalogue has it.
-    const benchmark = (): Summary | null =>
-        indices.find((i) => i.id === savedCompare()) ?? indices.find((i) => i.symbol === FALLBACK_BENCHMARK) ?? null;
-
     // The screener's instruments for the screens that are on (all of them when none is).
     const screened = (): Watchlist => ({
         ...screener,
@@ -172,15 +167,26 @@ export async function mountWatchlists(
         ),
     });
 
-    // Fills the screener: the user's instruments (each once) with a signal in their last few daily bars or a price
-    // near its 52-week high or low, the latest signal first.
+    // Fills the screener: the user's instruments (each once) with a signal in their last few daily bars, a price near
+    // its 52-week high or low, or relative strength in the top LEADER_SHARE (and ahead of the benchmark); the latest
+    // signal first.
     async function scan(table: HTMLElement): Promise<void> {
         status.textContent = "Scanning your watchlists for signals…";
         const unique = new Map<number, Summary>();
         for (const list of lists) if (!list.slug) for (const item of list.items) unique.set(item.id, item);
         const items = [...unique.values()];
         try {
-            const daily = await getQuotes(db, items, DAILY_RANGE);
+            const bench = benchmarkIn(indices);
+            const daily = await getQuotes(db, bench ? [...items, bench] : items, DAILY_RANGE);
+            const benchPts = bench ? recentSignals(daily[items.length]).pts : [];
+            const rs = items.map((item, n) => {
+                const pts = recentSignals(daily[n]).pts;
+                return bench && item.id !== bench.id && pts.length > 1 && benchPts.length > 1
+                    ? strength(pts, benchPts)
+                    : null;
+            });
+            const ranked = rs.filter((r): r is number => r != null).sort((a, b) => b - a);
+            const cut = ranked[Math.max(0, Math.ceil(ranked.length * LEADER_SHARE) - 1)];
             hits.clear();
             const latest = items.flatMap((item, n) => {
                 const { pts, recent } = recentSignals(daily[n]);
@@ -190,6 +196,8 @@ export async function mountWatchlists(
                     found.add("high");
                 if (q?.price != null && q.fiftyTwoWeekLow && q.price <= q.fiftyTwoWeekLow * (1 + NEAR_52W))
                     found.add("low");
+                const r = rs[n];
+                if (r != null && cut != null && r > 0 && r >= cut) found.add("leader");
                 if (!found.size) return [];
                 hits.set(item.id, found);
                 return [{ item, t: recent.length ? pts[recent[recent.length - 1].i].t : 0 }];
@@ -200,7 +208,7 @@ export async function mountWatchlists(
             if (selected() !== screener || !table.isConnected) return;
             status.textContent = screener.items.length
                 ? ""
-                : `Nothing in your watchlists' ${items.length} instruments to show: no signals in the last ${RECENT_BARS} sessions, and none near a 52-week high or low.`;
+                : `Nothing in your watchlists' ${items.length} instruments to show: no signals in the last ${RECENT_BARS} sessions, none near a 52-week high or low, and no leaders.`;
             renderTable(table, screened());
             readUrl(); // a bookmarked instrument can open now
         } catch (error) {
@@ -322,7 +330,7 @@ export async function mountWatchlists(
                 el(
                     "p",
                     { class: "hint" },
-                    `Instruments in your watchlists with a signal in the last ${RECENT_BARS} sessions, or within ${NEAR_52W * 100}% of a 52-week high or low; latest signal first. Pick screens to narrow it down; hover over a tag for its signals.`
+                    `Instruments in your watchlists with a signal in the last ${RECENT_BARS} sessions, within ${NEAR_52W * 100}% of a 52-week high or low, or among the strongest quarter against the benchmark (leaders); latest signal first. Pick screens to narrow it down; hover over a tag for its signals.`
                 ),
                 filters.group,
                 status,
@@ -433,7 +441,7 @@ export async function mountWatchlists(
                           }
                       ),
             error: (message) => (status.textContent = message),
-            benchmark: benchmark(),
+            benchmark: benchmarkIn(indices),
         });
         rows.select(selectedInstrumentId);
         wrap.replaceChildren(rows.element);

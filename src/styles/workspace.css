@@ -21,13 +21,14 @@
     overflow: hidden;
 }
 
-/* The cog and Sign out sit together in the top-right corner at every width. */
+/* Help, the cog and Sign out sit together in the top-right corner at every width. */
+.top-bar .help-slot,
 .top-bar .settings-slot,
 .top-bar > button {
     flex: none;
 }
 
-.top-bar .settings-slot {
+.top-bar .help-slot {
     margin-left: auto;
 }
 

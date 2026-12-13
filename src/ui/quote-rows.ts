@@ -7,11 +7,11 @@
 
 import type { Client } from "../data/supabase";
 import { getQuotes, type Priced, type Range } from "../data/market";
-import { isIntraday, rebase } from "../analysis/indicators";
+import { atr, isIntraday, rebase } from "../analysis/indicators";
 import { PERIOD_LABELS, periodReturn, QUARTER_BARS } from "../analysis/performance";
-import { type Signal, SIGNAL_CODES, signalLabel, signals } from "../analysis/signals";
+import { type Signal, SIGNAL_CODES, signalLabel, VOLUME_AVERAGE } from "../analysis/signals";
 import type { InstrumentSummary, Watchlist } from "../data/watchlists";
-import { type Point, points } from "./charts/shared";
+import { type Point, points, seriesSignals } from "./charts/shared";
 import { moveBadge, sparkline } from "./charts/sparkline";
 import { button, el, errorText, toggles } from "./dom";
 import { chartDate, direction, percent, price } from "./format";
@@ -22,7 +22,7 @@ export const DAILY_RANGE: Range = "1y";
 
 export const RECENT_BARS = 5; // a week of sessions: the tags' and the screener's window
 
-type Order = "list" | "gainers" | "losers";
+type Order = "list" | "gainers" | "losers" | "strength";
 
 type View = "quotes" | "returns" | "heatmap" | "correlation";
 
@@ -30,6 +30,7 @@ const ORDERS: readonly [Order, string][] = [
     ["list", "List order"],
     ["gainers", "Top gainers"],
     ["losers", "Top losers"],
+    ["strength", "Strongest"],
 ];
 
 const VIEWS: readonly [View, string][] = [
@@ -59,8 +60,8 @@ type Slot = {
 };
 
 // Relative strength: the move over QUARTER_BARS against the benchmark's over the same days, as a fraction (0.05 is
-// 5% ahead of it).
-function strength(pts: Point[], bench: Point[]): number | null {
+// 5% ahead of it). The rows and the screener's leaders screen use it.
+export function strength(pts: Point[], bench: Point[]): number | null {
     const run = pts.slice(-QUARTER_BARS - 1);
     const { line } = rebase(
         run.map((p) => p.t),
@@ -77,11 +78,7 @@ function strength(pts: Point[], bench: Point[]): number | null {
 export function recentSignals(d: Priced | null): { pts: Point[]; recent: Signal[] } {
     const pts = d ? points(d.series) : [];
     if (pts.length < 2 || isIntraday(pts.map((p) => p.t))) return { pts: [], recent: [] };
-    const all = signals(
-        pts.map((p) => p.c),
-        pts.map((p) => p.v),
-        d?.series.o ? { o: pts.map((p) => p.o), h: pts.map((p) => p.h), l: pts.map((p) => p.l) } : undefined
-    );
+    const all = d ? seriesSignals(d.series, pts) : [];
     return { pts, recent: all.filter((s) => s.i >= pts.length - RECENT_BARS) };
 }
 
@@ -134,6 +131,9 @@ export function quoteRows(
             change: null,
             returns: {},
             rs: null,
+            fromHigh: null,
+            relVol: null,
+            atrPct: null,
             daily: [],
             signal: null,
         };
@@ -159,9 +159,11 @@ export function quoteRows(
     // Moving a focused row out and back in drops its focus, so it's put back.
     function arrange(): void {
         const focused = document.activeElement;
-        const rank = (i: number) => slots[i].stat.change ?? (order === "gainers" ? -Infinity : Infinity);
+        const rank = (i: number) =>
+            (order === "strength" ? slots[i].stat.rs : slots[i].stat.change) ??
+            (order === "losers" ? Infinity : -Infinity);
         const at = rows.map((_, i) => i);
-        if (order === "gainers") at.sort((a, b) => rank(b) - rank(a));
+        if (order === "gainers" || order === "strength") at.sort((a, b) => rank(b) - rank(a));
         if (order === "losers") at.sort((a, b) => rank(a) - rank(b));
         ul.append(...at.map((i) => rows[i]));
         if (focused instanceof HTMLElement && ul.contains(focused)) focused.focus();
@@ -230,6 +232,19 @@ export function quoteRows(
             const times = pts.map((p) => p.t);
             const closes = pts.map((p) => p.c);
             for (const [p] of PERIOD_LABELS) s.returns[p] = pts.length ? periodReturn(times, closes, p) : null;
+            const q = d?.quote;
+            s.fromHigh = q?.price != null && q.fiftyTwoWeekHigh ? q.price / q.fiftyTwoWeekHigh - 1 : null;
+            const before = pts.slice(-VOLUME_AVERAGE - 1, -1);
+            const avgVol = before.reduce((a, p) => a + p.v, 0) / (before.length || 1);
+            s.relVol = before.length === VOLUME_AVERAGE && avgVol > 0 ? pts[pts.length - 1].v / avgVol : null;
+            const range = d?.series.h
+                ? atr(
+                      pts.map((p) => p.h),
+                      pts.map((p) => p.l),
+                      closes
+                  ).at(-1)
+                : null;
+            s.atrPct = range != null && closes.length ? range / closes[closes.length - 1] : null;
             s.rs =
                 bench && benchPts.length > 1 && s.item.id !== bench.id && pts.length > 1
                     ? strength(pts, benchPts)
@@ -258,6 +273,7 @@ export function quoteRows(
             slot.tag.hidden = false;
         });
         daily = true;
+        if (order === "strength") arrange();
         render();
     }
 
