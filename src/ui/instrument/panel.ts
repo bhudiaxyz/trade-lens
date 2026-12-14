@@ -12,22 +12,24 @@ import { backtest } from "../../analysis/backtest";
 import { AHEAD_BARS, type Month, seasonality, trackRecord } from "../../analysis/performance";
 import { INDICATORS, PANE_STUDIES, RANGE_LABELS, type Study, STUDY_GROUPS } from "../common/chart-options";
 import { studyPane } from "../charts/panes";
-import { COMPARE_CLASSES, priceChart } from "../charts/price";
+import { priceChart } from "../charts/price";
+import { comparePicker } from "../common/compare-picker";
 import { linkHover, points, seriesSignals } from "../charts/shared";
 import { moveBadge } from "../charts/sparkline";
 import { button, el, errorText, statusLine, toggles, typing } from "../common/dom";
-import { choiceMenu } from "../common/choice-menu";
 import { change, currencyLabel, direction, marketTime, percent, price, venue } from "../common/format";
 import { backtestTable, historyTable, rangeBars, seasonTable, statsGrid, summaryCard, trackTable } from "./tables";
 import { notesCard } from "./notes";
 import {
     benchmarkIn,
-    savedCompare,
+    savedCompares,
     savedRange,
     savedStudies,
     savedTimeZone,
     STUDIES_CHANGED,
+    COMPARE_CHANGED,
     LOCALE_CHANGED,
+    RANGE_CHANGED,
 } from "../common/preferences";
 import { DAILY_RANGE } from "../quote-rows";
 import { setTitle } from "../url";
@@ -102,49 +104,18 @@ export function renderInstrument(
     });
     const studyToggles = { sync: () => studyGroups.forEach((g) => g.sync()) };
 
-    // Compare with the catalogue's indices or the list's other instruments, up to three. Opens with the Settings
-    // default; choices here are for this view only, like the range and study toggles.
+    // Compare with the catalogue's indices or the list's other instruments, up to three (comparePicker). Opens with
+    // Settings' defaults; choices here are for this view only, like the range and study toggles.
     let candidates: InstrumentSummary[] = list.items.filter((i) => i.id !== instrument.id);
-    const picker = choiceMenu("compare-with", (value) => {
-        const pick = candidates.find((i) => String(i.id) === value);
-        if (!pick || compare.includes(pick) || compare.length >= COMPARE_CLASSES.length) return;
-        compare = [...compare, pick];
-        syncCompare();
+    const compareWith = comparePicker("compare-with", (picked) => {
+        compare = picked;
+        redraw();
         void loadCompare();
     });
-    const chips = el("ul", { class: "compare-chips", "aria-label": "Compared with" });
-    function syncCompare(): void {
-        const open = candidates.filter((i) => !compare.includes(i));
-        picker.setChoices(
-            [
-                ["", compare.length ? "Add…" : "None"],
-                ...open.map((i): [string, string] => [String(i.id), `${i.name} (${i.symbol})`]),
-            ],
-            ""
-        );
-        picker.button.disabled = compare.length >= COMPARE_CLASSES.length;
-        chips.replaceChildren(
-            ...compare.map((c, k) =>
-                el(
-                    "li",
-                    { class: COMPARE_CLASSES[k] },
-                    el("span", { class: "key", "aria-hidden": "true" }),
-                    c.symbol,
-                    button(
-                        "×",
-                        () => {
-                            compare = compare.filter((x) => x !== c);
-                            syncCompare();
-                            redraw();
-                            picker.button.focus();
-                        },
-                        "quiet drop",
-                        { "aria-label": `Stop comparing with ${c.symbol}` }
-                    )
-                )
-            )
-        );
-    }
+    // Settings' default comparisons that this chart can show (not the instrument itself), in their order.
+    const defaults = () =>
+        savedCompares().flatMap((id) => candidates.find((i) => i.id === id && i.id !== instrument.id) ?? []);
+    const syncCompare = () => compareWith.set(candidates, compare);
     syncCompare();
     const indicesIn = listIndices(db).catch(() => [] as InstrumentSummary[]);
     indicesIn
@@ -152,8 +123,7 @@ export function renderInstrument(
             if (lifetime.signal.aborted) return;
             const others = indices.filter((i) => i.id !== instrument.id && !candidates.some((c) => c.id === i.id));
             candidates = [...others, ...candidates];
-            const fallback = others.find((i) => i.id === savedCompare());
-            if (fallback && !compare.length) compare = [fallback];
+            if (!compare.length) compare = defaults();
             syncCompare();
             if (compare.length) void loadCompare();
         })
@@ -162,9 +132,9 @@ export function renderInstrument(
         "div",
         { class: "compare-row" },
         el("span", { id: "compare-with-label", class: "label" }, "Compare with"),
-        picker.button,
-        picker.pop,
-        chips
+        compareWith.button,
+        compareWith.pop,
+        compareWith.chips
     );
 
     // New defaults in Settings apply to the open chart at once; History isn't a default, so it stays as it is.
@@ -178,6 +148,27 @@ export function renderInstrument(
             }
             studyToggles.sync();
             redraw();
+        },
+        { signal: lifetime.signal }
+    );
+    addEventListener(
+        RANGE_CHANGED,
+        () => {
+            range = savedRange();
+            ranges.sync();
+            void load();
+        },
+        { signal: lifetime.signal }
+    );
+    // New default comparisons replace the chart's, and the first is the summary's new benchmark.
+    addEventListener(
+        COMPARE_CHANGED,
+        () => {
+            compare = defaults();
+            syncCompare();
+            void loadCompare();
+            redraw();
+            loadSummary();
         },
         { signal: lifetime.signal }
     );
@@ -267,38 +258,46 @@ export function renderInstrument(
     }
 
     // From daily bars (often cached by the list's own fetch), whatever the chart's range: the technical summary,
-    // with beta and correlation against the benchmark, and the risk rows from the average true range.
-    indicesIn
-        .then((indices) => {
-            const bench = benchmarkIn(indices.filter((i) => i.id !== instrument.id));
-            return getQuotes(db, bench ? [instrument, bench] : [instrument], DAILY_RANGE).then((bars) => ({
-                bars,
-                bench,
-            }));
-        })
-        .then(({ bars: [d, b], bench }) => {
-            const pts = d ? points(d.series) : [];
-            if (lifetime.signal.aborted || !d || pts.length < 2) return;
-            const benchPts = b ? points(b.series) : [];
-            summaryBox.replaceChildren(
-                summaryCard(pts, d.quote, bench && benchPts.length > 1 ? { symbol: bench.symbol, pts: benchPts } : null)
-            );
-            const a = atr(
-                pts.map((p) => p.h),
-                pts.map((p) => p.l),
-                pts.map((p) => p.c)
-            ).at(-1);
-            const close = pts.at(-1)?.c;
-            if (lifetime.signal.aborted || a == null || !close || !d?.series.h) return;
-            const m = money(d.quote.currency);
-            risk = [
-                ["ATR (14 days)", m(a)],
-                ["ATR % of price", percent(a / close).replace(/^\+/, "")],
-                [`Stop at ${STOP_ATR}× ATR`, m(close - STOP_ATR * a)],
-            ];
-            renderStats();
-        })
-        .catch(() => {}); // no daily bars, no summary or risk rows
+    // with beta and correlation against the benchmark, and the risk rows from the average true range. Again when
+    // Settings' comparison (the benchmark) changes.
+    function loadSummary(): void {
+        indicesIn
+            .then((indices) => {
+                const bench = benchmarkIn(indices.filter((i) => i.id !== instrument.id));
+                return getQuotes(db, bench ? [instrument, bench] : [instrument], DAILY_RANGE).then((bars) => ({
+                    bars,
+                    bench,
+                }));
+            })
+            .then(({ bars: [d, b], bench }) => {
+                const pts = d ? points(d.series) : [];
+                if (lifetime.signal.aborted || !d || pts.length < 2) return;
+                const benchPts = b ? points(b.series) : [];
+                summaryBox.replaceChildren(
+                    summaryCard(
+                        pts,
+                        d.quote,
+                        bench && benchPts.length > 1 ? { symbol: bench.symbol, pts: benchPts } : null
+                    )
+                );
+                const a = atr(
+                    pts.map((p) => p.h),
+                    pts.map((p) => p.l),
+                    pts.map((p) => p.c)
+                ).at(-1);
+                const close = pts.at(-1)?.c;
+                if (lifetime.signal.aborted || a == null || !close || !d?.series.h) return;
+                const m = money(d.quote.currency);
+                risk = [
+                    ["ATR (14 days)", m(a)],
+                    ["ATR % of price", percent(a / close).replace(/^\+/, "")],
+                    [`Stop at ${STOP_ATR}× ATR`, m(close - STOP_ATR * a)],
+                ];
+                renderStats();
+            })
+            .catch(() => {}); // no daily bars, no summary or risk rows
+    }
+    loadSummary();
 
     function renderStats(): void {
         if (!last) return;

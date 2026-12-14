@@ -9,7 +9,7 @@ import type { Range, Series } from "../../data/market";
 import { bollinger, DAY_S, heikinAshi, levels, PERIODS, pivots, rebase } from "../../analysis/indicators";
 import { type Signal, signalLabel } from "../../analysis/signals";
 import { invLerp, lerp } from "../../core/math";
-import type { Study } from "../common/chart-options";
+import { COMPARE_CLASSES, type Study } from "../common/chart-options";
 import { svg } from "../common/dom";
 import { type Direction, percent } from "../common/format";
 import { overlays } from "./overlays";
@@ -47,9 +47,6 @@ const MARK_SIZE = 11;
 const LEVELS_SHOWN = 3; // support and resistance lines, the most touched
 const LABEL_GAP = 20; // a line's label is left off if it would overlap another's
 const EVENT_Y = 12; // dividend and split letters' height above the plot's bottom
-
-// The comparisons' classes, in order (instrument.css); a chart takes as many comparisons as there are.
-export const COMPARE_CLASSES = ["compare", "compare-b", "compare-c"] as const;
 
 // The pivot P, R1 and S1 as [class, price, label] lines, when `on`.
 function pivotLines(pts: Point[], on: boolean, label: (v: number) => string): [string, number, string][] {

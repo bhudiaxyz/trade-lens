@@ -1,7 +1,11 @@
-// What a price chart can show: its ranges, and its studies (indicators, marks and tables) in groups, each with its
-// label, full name and what it shows. Shared by the instrument panel, the charts, Settings and Help.
+// What a price chart can show: its ranges, its comparisons, and its studies (indicators, marks and tables) in groups,
+// each with its label, full name and what it shows. Shared by the instrument panel, the charts, Settings and Help.
 
 import type { Range } from "../../data/market";
+
+// The comparisons' classes, in order (their line colours: components.css, instrument.css); a chart takes as many
+// comparisons as there are.
+export const COMPARE_CLASSES = ["compare", "compare-b", "compare-c"] as const;
 
 export const RANGE_LABELS: readonly [Range, string][] = [
     ["1d", "1D"],

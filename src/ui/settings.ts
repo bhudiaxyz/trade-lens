@@ -10,13 +10,14 @@ import type { Client } from "../data/supabase";
 import { type InstrumentSummary, listIndices } from "../data/watchlists";
 import { INDICATOR_GROUPS, INDICATORS, RANGE_LABELS, type Study, type StudyInfo } from "./common/chart-options";
 import { choiceMenu } from "./common/choice-menu";
+import { comparePicker } from "./common/compare-picker";
 import { menuItem, page, pagedDialog, searchPage } from "./common/dialog";
 import { el, errorText, svg } from "./common/dom";
 import { chartDate, DATE_FORMATS, type DateFormat, namedZone, zoneLabel } from "./common/format";
 import {
     applyTheme,
-    saveCompare,
-    savedCompare,
+    saveCompares,
+    savedCompares,
     savedRange,
     savedStudies,
     savedTheme,
@@ -287,18 +288,14 @@ export function settingsButton(db: Client, user: User): HTMLElement {
                 el("div", { class: "choices studies" }, ...rows)
             ),
     });
-    // The same searchable menu as Compare with on the chart.
-    const compare = choiceMenu("setting-compare", (value) => {
-        saveCompare(value ? Number(value) : null);
+    // The same picker as Compare with on the chart, over the catalogue's indices.
+    const compare = comparePicker("setting-compare", (picked) => {
+        saveCompares(picked.map((i) => i.id));
         summarise();
     });
     let indices: InstrumentSummary[] = []; // read the first time Settings opens
-    function fillCompare(): void {
-        compare.setChoices(
-            [["", "None"], ...indices.map((i): [string, string] => [String(i.id), `${i.name} (${i.symbol})`])],
-            String(savedCompare() ?? "")
-        );
-    }
+    const defaults = () => savedCompares().flatMap((id) => indices.find((i) => i.id === id) ?? []);
+    const fillCompare = () => compare.set(indices, defaults());
     const chartsPage = page(
         "settings-charts",
         "Charts",
@@ -326,10 +323,13 @@ export function settingsButton(db: Client, user: User): HTMLElement {
         el(
             "div",
             { class: "field" },
-            el("label", { for: "setting-compare", id: "setting-compare-label" }, "Default comparison"),
-            compare.button,
-            compare.pop,
-            el("p", { class: "hint" }, "The index a price chart opens compared with.")
+            el("label", { for: "setting-compare", id: "setting-compare-label" }, "Default comparisons"),
+            el("div", { class: "compare-row" }, compare.button, compare.pop, compare.chips),
+            el(
+                "p",
+                { class: "hint" },
+                "Up to three indices a price chart opens compared with. The first is also the benchmark for relative strength, beta and the leaders screen."
+            )
         )
     );
 
@@ -349,8 +349,8 @@ export function settingsButton(db: Client, user: User): HTMLElement {
         theme.value.textContent = THEME_LABELS[savedTheme()];
         const rangeLabel = RANGE_LABELS.find(([r]) => r === savedRange())?.[1] ?? "";
         const on = INDICATORS.filter(([s]) => studies.has(s)).map(([, label]) => label);
-        const against = indices.find((i) => i.id === savedCompare());
-        charts.value.textContent = `${rangeLabel} · ${on.length ? on.join(", ") : "No indicators"}${against ? ` · vs ${against.symbol}` : ""}`;
+        const against = defaults().map((i) => i.symbol);
+        charts.value.textContent = `${rangeLabel} · ${on.length ? on.join(", ") : "No indicators"}${against.length ? ` · vs ${against.join(", ")}` : ""}`;
         for (const { g, item } of groups) {
             const picked = g.studies.filter((i) => studies.has(i.study)).map((i) => i.label);
             item.value.textContent = picked.length ? picked.join(", ") : "None";

@@ -24,7 +24,7 @@ import { ask } from "./common/dialog";
 import { button, el, errorText, statusLine, toggles, typing } from "./common/dom";
 import { renderInstrument } from "./instrument/panel";
 import { instrumentSearch, SEARCH_ID } from "./instrument-search";
-import { benchmarkIn } from "./common/preferences";
+import { benchmarkIn, COMPARE_CHANGED } from "./common/preferences";
 import { indexTicker } from "./ticker";
 import { DAILY_RANGE, quoteRows, type QuoteRows, RECENT_BARS } from "./quote-rows";
 import { NEAR_52W, scan as screen, SCREENS, type Screen, screensOn } from "./screener";
@@ -101,6 +101,15 @@ export async function mountWatchlists(
         writeUrl(false);
     }
     addEventListener("popstate", readUrl, { signal: alive.signal });
+    // A new default comparison is the benchmark: the rows' relative strength and the screener's leaders are redone.
+    addEventListener(
+        COMPARE_CHANGED,
+        () => {
+            scanned = false;
+            renderView();
+        },
+        { signal: alive.signal }
+    );
     // "/" jumps to the search, as on most sites with one, and j and k open the next and previous instrument in the
     // list, as in mail and feed readers; not while the user is typing somewhere.
     addEventListener(

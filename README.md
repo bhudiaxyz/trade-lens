@@ -57,7 +57,7 @@ Then set up the database, your account and the market-data function as described
     - **Account**: add or change your name.
     - **Locale**: your time zone (UTC to start with; type a name or an abbreviation such as EST to find it). It lists the main markets' zones, each with its abbreviation; if yours isn't there, pick one on the same clock. A quote's time shows on the exchange's clock with yours in brackets, e.g. "16:00 EST (21:00 UTC)"; times on charts and in the price history are in UTC. Pick a **Date format** there too: DD MMM YYYY to start with, or DD MMM YY, YYYY-MM-DD, DD/MM/YYYY, MM/DD/YYYY or MMM DD, YYYY. Open charts and lists follow at once.
     - **Theme**: choose Dark, Light, Terminal, Midnight, Paper or High contrast.
-    - **Charts**: choose the range, indicators and the comparison index charts open with. The indicators are under a button per group, or found with **Search indicators**.
+    - **Charts**: choose the range, indicators and up to three comparison indices charts open with (the first is also the benchmark for relative strength). The indicators are under a button per group, or found with **Search indicators**.
 9. **Help** (the question mark, beside the cog) explains the index strip, lists the keyboard shortcuts, and describes each chart indicator, by group or by search.
 
 ## Contributing

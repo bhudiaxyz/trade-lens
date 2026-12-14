@@ -488,11 +488,8 @@
     }
 }
 
-.compare-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
+/* The chart's Compare with row (comparePicker's styles: components.css). */
+.instrument .compare-row {
     padding: 0 0.75rem 0.75rem;
 }
 
@@ -500,42 +497,6 @@
     color: var(--muted);
 }
 
-/* The comparisons on the chart, each keyed by its line's colour, with a × to take it off. */
-.compare-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.compare-chips li {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding-left: 0.6rem;
-    font-size: var(--text-sm);
-    font-weight: 600;
-    background: var(--raise);
-    border: 1px solid var(--rule);
-    border-radius: 999px;
-}
-
-.compare-chips .key {
-    width: 0.9rem;
-    border-top: 2px dashed var(--text);
-}
-
-.compare-chips .compare-b .key {
-    border-color: var(--compare-b);
-}
-
-.compare-chips .compare-c .key {
-    border-color: var(--compare-c);
-}
-
-.compare-chips .drop,
 .level-chips .drop {
     padding: 0.15rem 0.5rem;
 }

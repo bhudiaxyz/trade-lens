@@ -7,7 +7,7 @@ import type { Range } from "../../data/market";
 import type { Client } from "../../data/supabase";
 import type { InstrumentSummary } from "../../data/watchlists";
 import { loadPreferences, savePreference } from "../../data/user-preferences";
-import { INDICATORS, RANGE_LABELS, type Study } from "./chart-options";
+import { COMPARE_CLASSES, INDICATORS, RANGE_LABELS, type Study } from "./chart-options";
 import { DATE_FORMATS, type DateFormat, setDateFormat } from "./format";
 
 // Preference names, as the account stores them; localStorage keys are these with this prefix.
@@ -23,7 +23,7 @@ const RANGE = "chart-range";
 
 const STUDIES = "chart-studies";
 
-const COMPARE = "chart-compare"; // a catalogue instrument id
+const COMPARE = "chart-compare"; // catalogue instrument ids, comma-separated (one, from before there could be more)
 
 const SYNCED = [THEME, TIME_ZONE, DATE_FORMAT, RANGE, STUDIES, COMPARE];
 
@@ -37,6 +37,12 @@ const FALLBACK_BENCHMARK = "SPX"; // the benchmark when Settings has no default 
 
 // Fired on window when the default indicators change, so an open chart can follow.
 export const STUDIES_CHANGED = "trade-lens:studies-changed";
+
+// Fired on window when the default range or comparison changes, so an open chart (and, for the comparison, the
+// benchmark the summary, relative strength and leaders use) follows.
+export const RANGE_CHANGED = "trade-lens:range-changed";
+
+export const COMPARE_CHANGED = "trade-lens:compare-changed";
 
 // Fired on window when the time zone or date format changes, so an open panel's dates and times follow.
 export const LOCALE_CHANGED = "trade-lens:locale-changed";
@@ -149,6 +155,7 @@ export function savedRange(): Range {
 
 export function saveRange(range: Range): void {
     save(RANGE, range);
+    dispatchEvent(new Event(RANGE_CHANGED));
 }
 
 // The indicators a price chart opens with; switching them on a chart doesn't change these.
@@ -164,20 +171,24 @@ export function saveStudies(studies: ReadonlySet<Study>): void {
     dispatchEvent(new Event(STUDIES_CHANGED));
 }
 
-// The index a chart opens compared with (Settings > Charts), or null.
-export function savedCompare(): number | null {
-    const id = Number(load(COMPARE));
-    return Number.isInteger(id) && id > 0 ? id : null;
+// The indices a chart opens compared with (Settings > Charts), in order, at most a chart's worth.
+export function savedCompares(): number[] {
+    const ids = (load(COMPARE) ?? "").split(",").map(Number);
+    return ids.filter((id) => Number.isInteger(id) && id > 0).slice(0, COMPARE_CLASSES.length);
 }
 
-// The benchmark for relative strength, beta and the leaders screen: Settings' default comparison among `indices`,
-// else the S&P 500, if the catalogue has it.
+// The benchmark for relative strength, beta and the leaders screen: the first of Settings' default comparisons
+// among `indices`, else the S&P 500, if the catalogue has it.
 export function benchmarkIn(indices: InstrumentSummary[]): InstrumentSummary | null {
-    return indices.find((i) => i.id === savedCompare()) ?? indices.find((i) => i.symbol === FALLBACK_BENCHMARK) ?? null;
+    const first = savedCompares()
+        .map((id) => indices.find((i) => i.id === id))
+        .find((i) => i);
+    return first ?? indices.find((i) => i.symbol === FALLBACK_BENCHMARK) ?? null;
 }
 
-export function saveCompare(id: number | null): void {
-    save(COMPARE, id == null ? "" : String(id));
+export function saveCompares(ids: readonly number[]): void {
+    save(COMPARE, ids.join(","));
+    dispatchEvent(new Event(COMPARE_CHANGED));
 }
 
 setDateFormat(savedDateFormat()); // this device's, until sign-in brings the account's
