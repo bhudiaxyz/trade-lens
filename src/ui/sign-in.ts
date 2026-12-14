@@ -5,7 +5,7 @@
 import type { User } from "@supabase/supabase-js";
 import { clamp, rng } from "../core/math";
 import type { Client } from "../data/supabase";
-import { button, el, errorText, statusLine, svg } from "./dom";
+import { button, el, errorText, statusLine, svg } from "./common/dom";
 import { wordmark } from "./emblem";
 import { helpButton } from "./help";
 import { settingsButton } from "./settings";

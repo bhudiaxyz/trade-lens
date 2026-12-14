@@ -5,8 +5,8 @@
 import { getQuotes } from "../data/market";
 import type { Client } from "../data/supabase";
 import type { InstrumentSummary } from "../data/watchlists";
-import { button, el } from "./dom";
-import { direction, percent, price } from "./format";
+import { button, el } from "./common/dom";
+import { direction, percent, price } from "./common/format";
 
 const TICKER_MAX = 12; // indices in the strip
 

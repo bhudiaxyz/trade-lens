@@ -9,17 +9,17 @@ import { listIndices, type InstrumentSummary, type Watchlist } from "../../data/
 import { getDetail, getQuotes, QUOTE_TTL_MS, type DetailResponse, type Range } from "../../data/market";
 import { atr } from "../../analysis/indicators";
 import { AHEAD_BARS, type Month, seasonality, trackRecord } from "../../analysis/performance";
-import { INDICATORS, PANE_STUDIES, RANGE_LABELS, type Study, STUDY_GROUPS } from "../chart-options";
+import { INDICATORS, PANE_STUDIES, RANGE_LABELS, type Study, STUDY_GROUPS } from "../common/chart-options";
 import { studyPane } from "../charts/panes";
 import { COMPARE_CLASSES, priceChart } from "../charts/price";
 import { linkHover, points, seriesSignals } from "../charts/shared";
 import { moveBadge } from "../charts/sparkline";
-import { button, el, errorText, statusLine, toggles, typing } from "../dom";
-import { choiceMenu } from "../choice-menu";
-import { change, currencyLabel, direction, marketTime, percent, price, venue } from "../format";
+import { button, el, errorText, statusLine, toggles, typing } from "../common/dom";
+import { choiceMenu } from "../common/choice-menu";
+import { change, currencyLabel, direction, marketTime, percent, price, venue } from "../common/format";
 import { historyTable, rangeBars, seasonTable, statsGrid, summaryCard, trackTable } from "./tables";
 import { notesCard } from "./notes";
-import { benchmarkIn, savedCompare, savedRange, savedStudies, STUDIES_CHANGED } from "../preferences";
+import { benchmarkIn, savedCompare, savedRange, savedStudies, STUDIES_CHANGED } from "../common/preferences";
 import { DAILY_RANGE } from "../quote-rows";
 import { setTitle } from "../url";
 
@@ -73,7 +73,7 @@ export function renderInstrument(
             void load();
         }
     );
-    // A labelled row of toggles per group of studies (chart-options.ts), each with its full name as a tooltip.
+    // A labelled row of toggles per group of studies (common/chart-options.ts), each with its full name as a tooltip.
     const studyGroups = STUDY_GROUPS.map(({ title, studies: items }) => {
         const row = toggles(
             title,

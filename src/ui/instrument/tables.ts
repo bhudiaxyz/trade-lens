@@ -8,8 +8,8 @@ import { signalType } from "../../analysis/signals";
 import { clamp } from "../../core/math";
 import type { DetailResponse, Quote } from "../../data/market";
 import type { Point } from "../charts/shared";
-import { el } from "../dom";
-import { change, compact, date, direction, marketTime, MONTHS, percent, ratio } from "../format";
+import { el } from "../common/dom";
+import { change, compact, date, direction, marketTime, MONTHS, percent, ratio } from "../common/format";
 
 const SEASON_FULL = 0.05; // a month's average move that tints its cell fully
 const SEASON_TINT = 60; // that tint, in percent of the direction's colour

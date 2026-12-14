@@ -3,10 +3,10 @@
 // kept in localStorage on this device and, while signed in, in the user's account too (data/user-preferences.ts),
 // so they follow the user to other devices.
 
-import type { Range } from "../data/market";
-import type { Client } from "../data/supabase";
-import type { InstrumentSummary } from "../data/watchlists";
-import { loadPreferences, savePreference } from "../data/user-preferences";
+import type { Range } from "../../data/market";
+import type { Client } from "../../data/supabase";
+import type { InstrumentSummary } from "../../data/watchlists";
+import { loadPreferences, savePreference } from "../../data/user-preferences";
 import { INDICATORS, RANGE_LABELS, type Study } from "./chart-options";
 
 // Preference names, as the account stores them; localStorage keys are these with this prefix.

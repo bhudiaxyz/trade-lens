@@ -7,9 +7,9 @@ import { isIntraday, type Line } from "../../analysis/indicators";
 import { type Signal, signals } from "../../analysis/signals";
 import { clamp, invLerp, lerp } from "../../core/math";
 
-import { svg } from "../dom";
+import { svg } from "../common/dom";
 
-import { chartDate, type Direction, fromUnix } from "../format";
+import { chartDate, type Direction, fromUnix } from "../common/format";
 
 // The price chart and the panes under it share a width and side margins, so their time axes line up.
 export const W = 800;

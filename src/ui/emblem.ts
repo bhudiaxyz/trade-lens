@@ -1,7 +1,7 @@
 // The Trade Lens emblem (public/icon.svg without its tile): a lens over three candlesticks in an uptrend, coloured
 // by the theme's variables, and the wordmark built from it.
 
-import { el, svg } from "./dom";
+import { el, svg } from "./common/dom";
 
 let clipIds = 0;
 

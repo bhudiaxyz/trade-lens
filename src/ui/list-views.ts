@@ -7,8 +7,8 @@ import { correlation, type Period, PERIOD_LABELS, QUARTER_BARS } from "../analys
 import { clamp } from "../core/math";
 import type { InstrumentSummary } from "../data/watchlists";
 import type { Point } from "./charts/shared";
-import { button, el, toggles } from "./dom";
-import { direction, percent, ratio } from "./format";
+import { button, el, toggles } from "./common/dom";
+import { direction, percent, ratio } from "./common/format";
 
 const CORRELATION_MAX = 12; // instruments in the matrix: more don't fit a panel
 

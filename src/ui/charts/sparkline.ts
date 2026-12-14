@@ -2,8 +2,8 @@
 
 import { invLerp, lerp } from "../../core/math";
 import type { Series } from "../../data/market";
-import { el, svg } from "../dom";
-import type { Direction } from "../format";
+import { el, svg } from "../common/dom";
+import type { Direction } from "../common/format";
 import { fade, points } from "./shared";
 
 const W = 120;

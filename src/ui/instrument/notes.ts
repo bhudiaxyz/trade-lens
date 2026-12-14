@@ -5,7 +5,7 @@
 import { getAnnotation, LEVELS_MAX, NOTE_MAX, saveAnnotation, type Annotation } from "../../data/annotations";
 import type { Client } from "../../data/supabase";
 import type { InstrumentSummary } from "../../data/watchlists";
-import { button, el, errorText, statusLine } from "../dom";
+import { button, el, errorText, statusLine } from "../common/dom";
 
 const SAVE_DELAY_MS = 800; // after the last key, before the note saves
 

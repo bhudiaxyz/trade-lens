@@ -149,7 +149,7 @@ button.small {
     stroke: var(--down);
 }
 
-/* toggles() (ui/dom.ts): a row of quiet buttons, the pressed ones raised. .small for the secondary rows (studies,
+/* toggles() (ui/common/dom.ts): a row of quiet buttons, the pressed ones raised. .small for the secondary rows (studies,
    sort). */
 .toggles {
     display: flex;
@@ -173,7 +173,7 @@ button.small {
     border-color: var(--rule);
 }
 
-/* choiceMenu() (ui/choice-menu.ts): a quiet button (button.quiet, as Rename and Delete) and a popover list in the
+/* choiceMenu() (ui/common/choice-menu.ts): a quiet button (button.quiet, as Rename and Delete) and a popover list in the
    same type. */
 .choice-button {
     display: inline-flex;

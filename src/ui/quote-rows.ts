@@ -13,8 +13,8 @@ import { type Signal, SIGNAL_CODES, signalLabel, VOLUME_AVERAGE } from "../analy
 import type { InstrumentSummary, Watchlist } from "../data/watchlists";
 import { type Point, points, seriesSignals } from "./charts/shared";
 import { moveBadge, sparkline } from "./charts/sparkline";
-import { button, el, errorText, toggles } from "./dom";
-import { chartDate, direction, percent, price } from "./format";
+import { button, el, errorText, toggles } from "./common/dom";
+import { chartDate, direction, percent, price } from "./common/format";
 import { breadth, correlationMatrix, downloadCsv, heatmap, returnsTable, type RowStat } from "./list-views";
 
 // Daily bars over a year: enough for SMA 200 (breadth), returns back to 1Y, and every signal's warm-up.

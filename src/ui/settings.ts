@@ -1,17 +1,17 @@
 // The Settings button (a cog) and its dialog: who is signed in, then a menu of Account (their name), Theme and Charts
 // (the default range, indicators and comparison index), each opening its own page in the same dialog and showing its
-// current value. Charts' indicators are a page per group (chart-options.ts), or found by name on a search page.
-// Choices save as they're made (preferences.ts; the name in data/user-profile.ts).
+// current value. Charts' indicators are a page per group (common/chart-options.ts), or found by name on a search page.
+// Choices save as they're made (common/preferences.ts; the name in data/user-profile.ts).
 
 import type { User } from "@supabase/supabase-js";
 import type { Range } from "../data/market";
 import { getUserProfile, PROFILE_NAME_MAX, saveUserProfile, type UserProfile } from "../data/user-profile";
 import type { Client } from "../data/supabase";
 import { type InstrumentSummary, listIndices } from "../data/watchlists";
-import { INDICATOR_GROUPS, INDICATORS, RANGE_LABELS, type Study, type StudyInfo } from "./chart-options";
-import { choiceMenu } from "./choice-menu";
-import { menuItem, page, pagedDialog } from "./dialog";
-import { el, errorText, searchFilter, svg } from "./dom";
+import { INDICATOR_GROUPS, INDICATORS, RANGE_LABELS, type Study, type StudyInfo } from "./common/chart-options";
+import { choiceMenu } from "./common/choice-menu";
+import { menuItem, page, pagedDialog } from "./common/dialog";
+import { el, errorText, searchFilter, svg } from "./common/dom";
 import {
     applyTheme,
     saveCompare,
@@ -23,7 +23,7 @@ import {
     saveRange,
     saveStudies,
     type Theme,
-} from "./preferences";
+} from "./common/preferences";
 
 const THEME_LABELS: Record<Theme, string> = {
     dark: "Dark",

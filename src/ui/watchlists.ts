@@ -19,36 +19,20 @@ import {
     WATCHLIST_NAME_MAX,
 } from "../data/watchlists";
 import { getQuotes, QUOTE_TTL_MS } from "../data/market";
-import { SIGNAL_NAMES, type SignalKind } from "../analysis/signals";
 import { clamp } from "../core/math";
-import { ask } from "./dialog";
-import { button, el, errorText, statusLine, toggles, typing } from "./dom";
+import { ask } from "./common/dialog";
+import { button, el, errorText, statusLine, toggles, typing } from "./common/dom";
 import { renderInstrument } from "./instrument/panel";
 import { instrumentSearch, SEARCH_ID } from "./instrument-search";
-import { benchmarkIn } from "./preferences";
+import { benchmarkIn } from "./common/preferences";
 import { indexTicker } from "./ticker";
-import { DAILY_RANGE, quoteRows, type QuoteRows, RECENT_BARS, recentSignals, strength } from "./quote-rows";
+import { DAILY_RANGE, quoteRows, type QuoteRows, RECENT_BARS } from "./quote-rows";
+import { NEAR_52W, scan as screen, SCREENS, type Screen, screensOn } from "./screener";
 import { listKey, placeInUrl, writePlace } from "./url";
 
 const SCREENER_SLUG = "signals"; // its ?list= key; a curated list can't take it (see load)
 
 const PRICE_WAIT_MS = 6000; // the most start-up waits for the first prices before showing the rows without them
-
-const NEAR_52W = 0.02; // the screener's "near a 52-week high or low": within this share of it
-
-const LEADER_SHARE = 0.25; // the screener's leaders: this top share by relative strength, if ahead of the benchmark
-
-// What the screener can pick out: the signal kinds, prices near their 52-week extremes, and the strongest.
-type Screen = SignalKind | "high" | "low" | "leader";
-
-const SCREENS: readonly [Screen, string][] = [
-    ...SIGNAL_NAMES,
-    ["high", "Near 52-week high"],
-    ["low", "Near 52-week low"],
-    ["leader", "Leaders"],
-];
-
-const screensOn = new Set<Screen>(); // for the session; none on shows every hit
 
 // Resolves once the view is ready to show: the lists in, and the first prices (or PRICE_WAIT_MS); `step` names each
 // stage for the boot splash.
@@ -66,7 +50,7 @@ export async function mountWatchlists(
     // The screener: every instrument in the user's lists with a recent signal or near a 52-week extreme, found when
     // it's opened, with what it was found for. Read only.
     const screener: Watchlist = { id: 0, slug: SCREENER_SLUG, name: "Screener", items: [] };
-    const hits = new Map<number, Set<Screen>>();
+    let hits = new Map<number, Set<Screen>>();
     let scanned = false;
     let indices: Summary[] = []; // for the relative strength benchmark
     const alive = new AbortController(); // ends with the view (see the refresh timer)
@@ -167,9 +151,7 @@ export async function mountWatchlists(
         ),
     });
 
-    // Fills the screener: the user's instruments (each once) with a signal in their last few daily bars, a price near
-    // its 52-week high or low, or relative strength in the top LEADER_SHARE (and ahead of the benchmark); the latest
-    // signal first.
+    // Fills the screener from the user's instruments, each once (screener.ts).
     async function scan(table: HTMLElement): Promise<void> {
         status.textContent = "Scanning your watchlists for signals…";
         const unique = new Map<number, Summary>();
@@ -178,31 +160,9 @@ export async function mountWatchlists(
         try {
             const bench = benchmarkIn(indices);
             const daily = await getQuotes(db, bench ? [...items, bench] : items, DAILY_RANGE);
-            const benchPts = bench ? recentSignals(daily[items.length]).pts : [];
-            const rs = items.map((item, n) => {
-                const pts = recentSignals(daily[n]).pts;
-                return bench && item.id !== bench.id && pts.length > 1 && benchPts.length > 1
-                    ? strength(pts, benchPts)
-                    : null;
-            });
-            const ranked = rs.filter((r): r is number => r != null).sort((a, b) => b - a);
-            const cut = ranked[Math.max(0, Math.ceil(ranked.length * LEADER_SHARE) - 1)];
-            hits.clear();
-            const latest = items.flatMap((item, n) => {
-                const { pts, recent } = recentSignals(daily[n]);
-                const q = daily[n]?.quote;
-                const found = new Set<Screen>(recent.map((s) => s.kind));
-                if (q?.price != null && q.fiftyTwoWeekHigh && q.price >= q.fiftyTwoWeekHigh * (1 - NEAR_52W))
-                    found.add("high");
-                if (q?.price != null && q.fiftyTwoWeekLow && q.price <= q.fiftyTwoWeekLow * (1 + NEAR_52W))
-                    found.add("low");
-                const r = rs[n];
-                if (r != null && cut != null && r > 0 && r >= cut) found.add("leader");
-                if (!found.size) return [];
-                hits.set(item.id, found);
-                return [{ item, t: recent.length ? pts[recent[recent.length - 1].i].t : 0 }];
-            });
-            screener.items = latest.sort((a, b) => b.t - a.t).map((x) => x.item);
+            const found = screen(items, daily, bench);
+            hits = found.hits;
+            screener.items = found.order;
             scanned = true;
             renderNav();
             if (selected() !== screener || !table.isConnected) return;

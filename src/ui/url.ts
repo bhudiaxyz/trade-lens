@@ -3,7 +3,7 @@
 // string, not a path: GitHub Pages has no fallback to index.html for deeper paths.
 
 import type { InstrumentSummary, Watchlist } from "../data/watchlists";
-import { venue } from "./format";
+import { venue } from "./common/format";
 
 const LIST_PARAM = "list"; // listKey()
 const SYMBOL_PARAM = "symbol"; // venue(): symbol and exchange

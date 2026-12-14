@@ -7,12 +7,17 @@ Trade Lens is a stock market trading and analysis tool. Keep the stocks, indices
 ## Highlights
 
 - **Watchlists.** Make your own named lists, or browse the ready-made market lists (world indices, US technology, UK and European equities, ETFs, commodities, FX, crypto and more).
-- **Live prices.** Each row shows the price, today's move and a sparkline, refreshed every minute. A price flashes green or red when it ticks, and a list can be sorted by its top gainers, top losers or strongest against the market. Each row also shows its relative strength: how it has done over three months against an index. An index strip across the top shows the markets at a glance, and whether each is open.
+- **Live prices.** Each row shows the price, today's move and a sparkline, refreshed every minute. A price flashes green or red when it ticks, and a list can be sorted by its top gainers, top losers or strongest against the market. Each row also shows its relative strength: how it has done over three months against an index. An index strip across the top shows the markets at a glance, and whether each is open; ‹ and › scroll it when it's wider than the screen.
 - **Four views of a list.** **Quotes** (the rows), **Returns** (1D, 1W, 1M, 3M, YTD and 1Y, with the distance from the 52-week high, relative volume, relative strength and the ATR as a share of the price, all sortable), **Heatmap** (tiles tinted by the move) and **Correlation** (how closely each pair's daily moves follow each other). A breadth line shows how many are up today and above their 50- and 200-day averages, and **Export CSV** downloads the list.
 - **Search as you type.** Find an instrument by symbol or name. If it isn't in Trade Lens yet, the search looks it up on Yahoo Finance, and adding it makes it available to everyone.
 - **Charts.** Price charts from one day to the full history, as a line or candlesticks, on a linear or log scale, with where the price sits in its day's and 52-week ranges, and key stats such as market cap, P/E and dividend. A technical summary sums up where the price stands: against its 50- and 200-day averages, its RSI and MACD, and its beta and correlation against the market. With a mouse, the price axis shows the level at the pointer, and dragging measures a move.
-- **Indicators.** Moving averages (with the 200-day on daily charts and VWAP on 1D), Bollinger Bands, support and resistance, volume, RSI, MACD, volatility and drawdown, dividends and splits, seasonality (each calendar month's average move over the full history), plus a price and volume history table. The stats include the average true range and a volatility stop, and the next earnings date.
-- **Signals.** Moving-average and MACD crossovers, RSI going overbought or oversold, closes outside the Bollinger Bands, unusual volume, price gaps and 20-day breakouts are marked on the chart, with a track record of what followed each kind. Watchlist rows are tagged when one happened in the last week, and the **Screener** gathers every instrument in your watchlists that had one, is near a 52-week high or low, or leads on relative strength, filtered by the screens you pick.
+- **Indicators,** grouped as on charting sites:
+    - **Trend:** simple and exponential moving averages (with the 200-day on daily charts and VWAP on 1D), Supertrend, parabolic SAR, ADX, and support and resistance.
+    - **Momentum:** RSI, MACD, stochastic, rate of change, Williams %R and CCI.
+    - **Volatility:** Bollinger Bands, Keltner and Donchian channels, ATR, historical volatility and drawdown.
+    - **Volume and money flow:** volume, on-balance volume, money flow index, Chaikin money flow and accumulation/distribution.
+    - Plus dividends and splits, seasonality (each calendar month's average move over the full history) and a price history table. **Help** describes what each one shows. The stats include the average true range and a volatility stop, and the next earnings date.
+- **Signals.** Moving-average and MACD crossovers, RSI going overbought or oversold, closes outside the Bollinger Bands, 20-day breakouts, Supertrend flips, stochastic turns, RSI divergences, Bollinger squeezes, unusual volume and price gaps are marked on the chart, with a track record of what followed each kind. Watchlist rows are tagged when one happened in the last week, and the **Screener** gathers every instrument in your watchlists that had one, is near a 52-week high or low, or leads on relative strength, filtered by the screens you pick.
 - **Compare.** Put up to three indices or instruments from the list on the chart, to see whether it's beating the market or its peers. The price axis then reads in percent from the start.
 - **Your notes.** Keep a note on any instrument, and mark prices that are drawn on its chart as lines.
 - **Bookmarks.** The address follows the list and instrument you have open, and Back and Forward work.
@@ -51,8 +56,8 @@ Then set up the database, your account and the market-data function as described
 8. **Settings** (the cog, top right):
     - **Account**: add or change your name.
     - **Theme**: choose Dark, Light, Terminal, Midnight, Paper or High contrast.
-    - **Charts**: choose the range, indicators and the comparison index charts open with.
-9. **Help** (the question mark, beside the cog) lists the keyboard shortcuts.
+    - **Charts**: choose the range, indicators and the comparison index charts open with. The indicators are under a button per group, or found with **Search indicators**.
+9. **Help** (the question mark, beside the cog) explains the index strip, lists the keyboard shortcuts, and describes each chart indicator, by group or by search.
 
 ## Contributing
 

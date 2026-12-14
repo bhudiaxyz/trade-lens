@@ -1,7 +1,7 @@
-// What a price chart can show: its ranges and its studies (indicators and the history table), with their labels.
-// Shared by the instrument panel, the charts and Settings.
+// What a price chart can show: its ranges, and its studies (indicators, marks and tables) in groups, each with its
+// label, full name and what it shows. Shared by the instrument panel, the charts, Settings and Help.
 
-import type { Range } from "../data/market";
+import type { Range } from "../../data/market";
 
 export const RANGE_LABELS: readonly [Range, string][] = [
     ["1d", "1D"],

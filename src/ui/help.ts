@@ -1,11 +1,11 @@
 // The Help button (a question mark beside the cog) and its dialog, a menu of two pages like Settings: the keyboard
-// shortcuts (and what the mouse does on the chart), and the chart's indicators, a page per group (chart-options.ts)
+// shortcuts (and what the mouse does on the chart), and the chart's indicators, a page per group (common/chart-options.ts)
 // or found by name, each saying what it shows. The keys themselves are handled where they act (watchlists.ts,
-// instrument/panel.ts, choice-menu.ts).
+// instrument/panel.ts, common/choice-menu.ts).
 
-import { RANGE_LABELS, STUDY_GROUPS, type StudyInfo } from "./chart-options";
-import { menuItem, page, pagedDialog } from "./dialog";
-import { el, searchFilter, svg } from "./dom";
+import { RANGE_LABELS, STUDY_GROUPS, type StudyInfo } from "./common/chart-options";
+import { menuItem, page, pagedDialog } from "./common/dialog";
+import { el, searchFilter, svg } from "./common/dom";
 
 // Groups of [keys, what they do]; keys sit at even places, the words joining them ("or", "to") at odd ones.
 const SHORTCUTS: [string, [string[], string][]][] = [

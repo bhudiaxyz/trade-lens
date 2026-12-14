@@ -25,9 +25,9 @@ import {
 } from "../../analysis/indicators";
 import { type Signal, signalLabel } from "../../analysis/signals";
 import { clamp, invLerp, lerp } from "../../core/math";
-import type { Study } from "../chart-options";
-import { svg } from "../dom";
-import { type Direction, percent } from "../format";
+import type { Study } from "../common/chart-options";
+import { svg } from "../common/dom";
+import { type Direction, percent } from "../common/format";
 import {
     barWidth,
     empty,

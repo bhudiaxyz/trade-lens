@@ -8,7 +8,7 @@
 // edge. With a mouse, it closes once the button scrolls out of sight. Used by Compare with on the chart and the
 // default comparison in Settings; styled by .choice-button and .choice-pop (src/styles/components.css).
 
-import { clamp } from "../core/math";
+import { clamp } from "../../core/math";
 import { el } from "./dom";
 
 const GAP = 4; // px between the button and the list, and kept from the screen's edges

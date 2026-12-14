@@ -12,8 +12,8 @@ Instructions for coding agents working in this repository. Explicit user instruc
     - `npm run format`: Prettier (run it on the files you touch only).
     - `npm run functions:check`: `deno check` the market Edge Function.
     - `npm run functions:deploy -- --project-ref <ref>`: deploys it. Deploying is outward-facing; leave it to the user.
-    - There's no test suite yet.
-- Layout: `src/core/` holds dependency-free helpers (`math.ts`: clamp, lerp, a seeded generator) that any layer may use, `src/data/` talks to Supabase, `src/analysis/` holds pure maths with no DOM (`indicators.ts`, `signals.ts`, `performance.ts`), `src/ui/` builds the DOM (screens, `charts/`, and the shared `dom.ts`, `format.ts`, `chart-options.ts`, `preferences.ts`, which import no screen), `src/styles/` holds the CSS (imported in order by `src/main.ts`), `db/` holds the Supabase SQL. `src/supabase/` is the Supabase CLI workdir: Edge Functions in Deno, excluded from `tsconfig.json`; the browser imports only `functions/_shared/market/types.ts`. All source lives under `src/`. See the source tree and dependency rules in `CONTRIBUTING.md` "2. Architecture"; keep imports one-way (`ui/` uses `data/` and `analysis/`, never the reverse) and free of cycles.
+    - `npm run smoke`: smoke tests for the maths, formats and option tables (`scripts/smoke.ts`). There's no browser test suite yet.
+- Layout: `src/core/` holds dependency-free helpers (`math.ts`: clamp, lerp, a seeded generator) that any layer may use, `src/data/` talks to Supabase, `src/analysis/` holds pure maths with no DOM (`indicators.ts`, `signals.ts`, `performance.ts`), `src/ui/` builds the DOM (screens, `instrument/` for the instrument panel, `charts/`, and `common/` for what they share: `dom.ts`, `format.ts`, `dialog.ts`, `choice-menu.ts`, `chart-options.ts`, `preferences.ts`, which import no screen), `src/styles/` holds the CSS (imported in order by `src/main.ts`), `db/` holds the Supabase SQL. `src/supabase/` is the Supabase CLI workdir: Edge Functions in Deno, excluded from `tsconfig.json`; the browser imports only `functions/_shared/market/types.ts`. All source lives under `src/`. See the source tree and dependency rules in `CONTRIBUTING.md` "2. Architecture"; keep imports one-way (`ui/` uses `data/` and `analysis/`, never the reverse) and free of cycles.
 - Market data providers implement `MarketProvider` and register in `src/supabase/functions/_shared/market/providers.ts`; the browser never calls a data source directly.
 - Security lives in `db/schema.sql` and `db/supabase-anon.sql`: only `instrument` and the active catalogue watchlists are public (signed-in users may also add instruments); `user_profile`, `user_preference`, `watchlist`, `watchlist_item` and `user_annotation` are readable and writable only by their signed-in user. Never weaken a grant or policy to make something work. Schema changes need matching updates to `src/data/database.types.ts`, `schema.sql` builds a new database and stays re-runnable, and changes to existing tables also go in `db/migration.sql` as idempotent ALTERs that keep every row (see `CONTRIBUTING.md` "3. Database").
 - Only the anon or publishable key goes in the browser (`VITE_SUPABASE_ANON_KEY`); never the `service_role` key. Don't read or print `.env.local`.
@@ -29,8 +29,8 @@ Instructions for coding agents working in this repository. Explicit user instruc
 - Browser code: no Node-only APIs. Clean up listeners, observers and timers when their lifecycle ends (an `AbortController` or a returned cleanup). Avoid allocation and DOM queries in per-pointer-move handlers.
 - Keep accessibility: focus indicators, labels, keyboard navigation and `prefers-reduced-motion`.
 - Insert names and labels with `textContent`, never raw HTML.
-- Pop-ups use `ask()` (`src/ui/dialog.ts`) or a styled `<dialog>`, never `alert`, `confirm` or `prompt`.
-- Build controls with the shared builders (`button()`, `toggles()`, `statusLine()` in `src/ui/dom.ts`, `choiceMenu()`), and take font sizes from the type scale in `theme.css` (`--text-*`, `--title-*`).
+- Pop-ups use `ask()` (`src/ui/common/dialog.ts`) or a styled `<dialog>`, never `alert`, `confirm` or `prompt`.
+- Build controls with the shared builders (`button()`, `toggles()`, `statusLine()` in `src/ui/common/dom.ts`, `choiceMenu()`), and take font sizes from the type scale in `theme.css` (`--text-*`, `--title-*`).
 - A new keyboard shortcut goes in the Help dialog's list too (`SHORTCUTS` in `src/ui/help.ts`).
 - File layout, in this order:
     1. The header comment, then the imports (and re-exports).
@@ -49,7 +49,7 @@ Instructions for coding agents working in this repository. Explicit user instruc
 
 ## Testing and verification
 
-- After a change, run the narrowest relevant check: usually `npm run typecheck`. Add `npm run build` for UI, entry-point or build changes.
+- After a change, run the narrowest relevant check: usually `npm run typecheck`, plus `npm run smoke` for changes to `src/analysis/`, `format.ts` or `chart-options.ts`. Add `npm run build` for UI, entry-point or build changes.
 - Visual changes: look at the running app on a desktop and a phone viewport, in a dark and a light theme.
 - Stop every dev or preview server you start, including the Vite process under it, and never point one at a dummy Supabase URL on the shared port 5392.
 - If something can't be verified, say exactly what and why. Don't claim it works.

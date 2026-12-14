@@ -79,32 +79,37 @@ src/
     signals.ts            crosses of those indicators, volume spikes, gaps and 20-day breakouts
     performance.ts        period returns, correlation and beta of daily moves, signals' track record, seasonality
   ui/                     builds the DOM
-    dom.ts                el() and svg() builders; button(), statusLine(), toggles(); error messages
-    format.ts             price, currency, percent, number and date formatting
-    dialog.ts             ask(): Trade Lens dialogs in place of confirm() and prompt()
-    preferences.ts        saved theme, chart range, indicators and benchmark (localStorage and the account)
+    common/               shared by the screens, importing none of them
+      dom.ts              el() and svg() builders; button(), statusLine(), toggles(), searchFilter(), typing();
+                          error messages
+      format.ts           price, currency, percent, number and date formatting
+      dialog.ts           ask() in place of confirm() and prompt(); pagedDialog(), page() and menuItem() for
+                          Settings and Help
+      choice-menu.ts      a searchable popover list behind a button (Compare with, Settings' default comparison)
+      chart-options.ts    chart ranges and studies: their labels, names, descriptions and groups
+      preferences.ts      saved theme, chart range, indicators and benchmark (localStorage and the account)
     settings.ts           the Settings button and dialog
-    help.ts               the Help button and its dialog of keyboard shortcuts
+    help.ts               the Help button and its dialog: the index strip, keyboard shortcuts, indicators
     sign-in.ts            signed-out screen and its backdrop; signed-in top bar
     emblem.ts             emblem and wordmark
-    watchlists.ts         signed-in view: watchlist rail, list actions, the screener, j and k
-    ticker.ts             the index quotes strip across the top
+    watchlists.ts         signed-in view: watchlist rail, list actions, the screener's view, j and k
+    screener.ts           the screener's screens and its scan
+    ticker.ts             the index quotes strip across the top, with chevrons to page it
     instrument-search.ts  the search above a watchlist: catalogue, then the provider; Add
     url.ts                the open list and instrument in the URL and title
     quote-rows.ts         a watchlist's quote rows and view switch, filling in their prices and daily bars
     list-views.ts         Returns, Heatmap and Correlation views; breadth; CSV export
-    instrument.ts         instrument panel: quote, chart, range and study toggles, Compare with, risk, keys
-    instrument-tables.ts  the panel's range bars, stats grid, history, signal track record, technical summary and
-                          seasonality tables
-    instrument-notes.ts   the panel's notes card: the user's note and marked prices
-    choice-menu.ts        a searchable popover list behind a button (Compare with, Settings' default comparison)
-    chart-options.ts      chart ranges and studies, their labels and groups
+    instrument/           the instrument panel
+      panel.ts            quote, chart, range and study toggles, Compare with, risk, keys
+      tables.ts           range bars, stats grid, history, signal track record, technical summary, seasonality
+      notes.ts            the notes card: the user's note and marked prices
     charts/
       shared.ts           geometry (W, LEFT, RIGHT, TOP) and helpers shared by the charts
       sparkline.ts        watchlist-row sparkline and move badge
       price.ts            price chart, with volume, moving averages, VWAP, Bollinger Bands, levels, signals, events,
                           comparisons, marked prices, and the pointer's price tag and measure
-      panes.ts            RSI, MACD, volatility and drawdown panes
+      panes.ts            the indicator panes: ADX, RSI, MACD, stochastic, ROC, %R, CCI, ATR, volatility,
+                          drawdown, OBV, MFI, CMF, A/D
   supabase/               Supabase CLI workdir (Deno, not part of the Vite build)
     functions/
       market/index.ts     the market Edge Function: HTTP, validation, limits, caching, CORS
@@ -114,6 +119,7 @@ src/
         yahoo.ts          Yahoo Finance provider
 db/                       Supabase SQL (section 3)
 public/                   icon.svg, rendered PNG icons, manifest.webmanifest
+scripts/smoke.ts          smoke tests for the pure code (section 9)
 .github/workflows/        deploy-pages.yml: build and publish to GitHub Pages on pushes to main
 ```
 
@@ -122,24 +128,24 @@ public/                   icon.svg, rendered PNG icons, manifest.webmanifest
 - **One direction.** `ui/` uses `data/` and `analysis/`, never the reverse.
 - **Pure analysis.** `analysis/` has no DOM.
 - **`core/`** imports nothing, and anything may import it.
-- **Shared UI vocabulary.** Within `ui/`, `chart-options.ts`, `preferences.ts`, `format.ts` and `dom.ts` import nothing from the screens.
+- **Shared UI vocabulary.** `ui/common/` (`dom.ts`, `format.ts`, `dialog.ts`, `choice-menu.ts`, `chart-options.ts`, `preferences.ts`) imports nothing from the screens.
 - **The browser and the function** share exactly one file, `_shared/market/types.ts`, which is plain TypeScript with no Deno or DOM APIs. `tsconfig.json` excludes the rest of `src/supabase/functions`.
 - **The browser never calls a data provider directly.** It goes through the market function.
 - **Shared values are named once.** When more than one module relies on a value, it's defined in one place:
 
-    | Value                                           | Defined in                | Used by                                                   |
-    | ----------------------------------------------- | ------------------------- | --------------------------------------------------------- |
-    | `MAX_INSTRUMENTS`, `QUOTE_TTL_MS`, `SEARCH_MAX` | `_shared/market/types.ts` | the function and the browser                              |
-    | `WATCHLIST_NAME_MAX`                            | `data/watchlists.ts`      | matches the schema's CHECK                                |
-    | `PROFILE_NAME_MAX`                              | `data/user-profile.ts`    | matches the schema's CHECK                                |
-    | `NOTE_MAX`, `LEVELS_MAX`                        | `data/annotations.ts`     | match the schema's CHECKs                                 |
-    | `QUARTER_BARS`, `YEAR_BARS`, `AHEAD_BARS`       | `analysis/performance.ts` | relative strength, correlation, beta, the track record    |
-    | `benchmarkIn()`                                 | `ui/preferences.ts`       | the rows' relative strength, the screener's leaders       |
-    | `DAILY_RANGE`, `RECENT_BARS`                    | `ui/quote-rows.ts`        | the rows, the screener and the panel's risk rows          |
-    | `COMPARE_CLASSES`                               | `ui/charts/price.ts`      | the chart's comparison lines and the panel's chips        |
-    | `PERIODS`                                       | `analysis/indicators.ts`  | the maths and the chart labels                            |
-    | `DAY_S`, `isIntraday()`                         | `analysis/indicators.ts`  | see below                                                 |
-    | `W`, `LEFT`, `RIGHT`, `TOP`                     | `ui/charts/shared.ts`     | the price chart and its panes, so their time axes line up |
+    | Value                                           | Defined in                 | Used by                                                   |
+    | ----------------------------------------------- | -------------------------- | --------------------------------------------------------- |
+    | `MAX_INSTRUMENTS`, `QUOTE_TTL_MS`, `SEARCH_MAX` | `_shared/market/types.ts`  | the function and the browser                              |
+    | `WATCHLIST_NAME_MAX`                            | `data/watchlists.ts`       | matches the schema's CHECK                                |
+    | `PROFILE_NAME_MAX`                              | `data/user-profile.ts`     | matches the schema's CHECK                                |
+    | `NOTE_MAX`, `LEVELS_MAX`                        | `data/annotations.ts`      | match the schema's CHECKs                                 |
+    | `QUARTER_BARS`, `YEAR_BARS`, `AHEAD_BARS`       | `analysis/performance.ts`  | relative strength, correlation, beta, the track record    |
+    | `benchmarkIn()`                                 | `ui/common/preferences.ts` | the rows' relative strength, the screener's leaders       |
+    | `DAILY_RANGE`, `RECENT_BARS`                    | `ui/quote-rows.ts`         | the rows, the screener and the panel's risk rows          |
+    | `COMPARE_CLASSES`                               | `ui/charts/price.ts`       | the chart's comparison lines and the panel's chips        |
+    | `PERIODS`                                       | `analysis/indicators.ts`   | the maths and the chart labels                            |
+    | `DAY_S`, `isIntraday()`                         | `analysis/indicators.ts`   | see below                                                 |
+    | `W`, `LEFT`, `RIGHT`, `TOP`                     | `ui/charts/shared.ts`      | the price chart and its panes, so their time axes line up |
 
     `isIntraday()` decides whether bars are intraday by their average spacing, not by which range was asked for. The volatility maths, the chart dates, the history table and the row tags all use it.
 
@@ -159,13 +165,13 @@ public/                   icon.svg, rendered PNG icons, manifest.webmanifest
     - Its listener for Settings changes is tied to an `AbortController`.
     - A choice menu adds its window scroll and resize listeners only while its list is open, so it needs no cleanup.
     - The watchlist refresh timer stops itself once its view leaves the page.
-- **Text goes in with `textContent`**, never as HTML (`el()` in `ui/dom.ts`).
+- **Text goes in with `textContent`**, never as HTML (`el()` in `ui/common/dom.ts`).
 - **Shared controls.** Build controls with the shared builders, which carry the shared styles in `components.css`, rather than styling one-offs:
-    - `button(text, onClick, cls)` in `ui/dom.ts`, where `cls` is `quiet` (the default), `primary`, `small`, `danger` or `back`;
+    - `button(text, onClick, cls)` in `ui/common/dom.ts`, where `cls` is `quiet` (the default), `primary`, `small`, `danger` or `back`;
     - `statusLine()` for a screen's live messages;
     - `toggles()` for a row of pressed/unpressed buttons (`.toggles`, `.small` for secondary rows);
-    - `choiceMenu()` (`ui/choice-menu.ts`) for a searchable choice;
-    - `ask()` (`ui/dialog.ts`) for confirmations and short forms.
+    - `choiceMenu()` (`ui/common/choice-menu.ts`) for a searchable choice;
+    - `ask()` (`ui/common/dialog.ts`) for confirmations and short forms.
 
     Text fields and selects share one look, and `.hint` is the line of help under a field or heading. Each widget lives with its kind rather than all in one module; a screen's stylesheet adds only layout (`.chart-card .toggles`, `.toggles.sort-bar`).
 
@@ -339,6 +345,15 @@ The search box above one of the user's own lists searches as you type, `SEARCH_D
 | VWAP            | the volume-weighted average of each bar's (high + low + close) / 3 so far; on the 1D chart only                                                                                        |
 | Drawdown        | each close's distance below the highest close so far, in percent                                                                                                                       |
 
+The rest, by group (the chart's labels in brackets). Wilder's averages (RSI, ATR, ADX) and EMAs share one smoothing, `smooth()`, seeded with the first n values' mean; true range and typical price are each worked out in one place.
+
+- **Trend.** EMA 20 and 50. Supertrend (10, 3): a line 3 ATRs from the bar's midpoint that only moves with the trend and flips side when a close crosses it. Parabolic SAR (0.02 to 0.2), Wilder's. ADX 14 with +DI and −DI, Wilder's; the pane marks 25.
+- **Momentum.** Stochastic 14, 3 (%K and its 3-bar average %D; guides at 20 and 80). Rate of change 12, in percent. Williams %R 14 (−80, −20). CCI 20, with Lambert's 0.015 (±100).
+- **Volatility.** Keltner channels: EMA 20 ± 2 ATR 10. Donchian channels: the 20-bar high and low. ATR 14 as a pane.
+- **Volume and money flow.** On-balance volume; money flow index 14 (20, 80); Chaikin money flow 20; the accumulation/distribution line. Over bars with no volume (indices, FX), their panes say so.
+
+These were checked against cases with known answers (steady rises and falls, flat prices, closes at the bar's high or low, a rise then a fall for one Supertrend flip and one SAR flip). That check isn't in the repo.
+
 They were checked against StockCharts' worked RSI example (70.53) and against cases with known answers (flat and steadily rising prices). That check isn't in the repo.
 
 `src/analysis/signals.ts` finds signals: bars where something crossed, each with the way it went (up or down). They describe what happened, not what will; nothing is labelled bullish or bearish.
@@ -349,6 +364,10 @@ They were checked against StockCharts' worked RSI example (70.53) and against ca
 - **Bollinger Bands:** a close going above the upper band or below the lower one. Coming back inside isn't a signal.
 - **Volume** at least 2× its average over the 20 bars before. Up or down is judged by that bar's close against the one before.
 - **Breakouts:** a close above the highest close of the 20 bars before, or below the lowest (`PERIODS.breakout`; code `20D`).
+- **Supertrend** changing side (`ST`).
+- **Stochastic:** %K crossing %D upward under 20, or downward over 80 (`Stoch`).
+- **RSI divergence:** a higher swing high in the closes on a lower RSI, or a lower low on a higher RSI, against the swing before within 60 bars (`Div`). A swing is beyond 3 closes either side, so the signal is dated 3 bars after it, the first bar it's known on.
+- **Bollinger squeeze:** the bands' width (over the middle band) narrower than at any of the 126 bars before (`SQUEEZE_BARS`, six months), once per squeeze; a squeeze lasts until they're twice that wide. Up or down is the close against the middle band (`Sqz`).
 - **Gaps:** an open at least 1% (`GAP_MIN`) above the bar before's high, or below its low. Only where the source sends opens, highs and lows; with closes alone (`points()` fills them in) there would be false gaps.
 
 A cross needs the two sides to have differed before: a line that sits exactly on the other, then leaves it, doesn't count. These were checked against series with known answers: a slide then a rally gives one golden cross; a rise then a fall gives RSI into overbought once and no signal on the way back. That check isn't in the repo either.
@@ -374,15 +393,15 @@ Charts are plain SVG built with `svg()` (`ui/charts/`). They're coloured by `--c
     - **Log scale.** The **Log scale** toggle maps prices through their logarithm, so equal moves in percent get equal heights, which suits 5Y and MAX. Its gridlines are spread evenly on that scale at two significant figures (`logTicks()` in `ui/charts/shared.ts`). It needs every value above zero, and draws linear otherwise.
     - **Colour.** Over 1D the line is coloured by the move since yesterday's close; over any other range, by the move across the range.
     - **Price labels.** They sit in the left margin (`LEFT`, 64 px of an 800-unit-wide chart) in 12 px type, right-aligned. They show only as many decimals as the gridline step needs, up to 4. So a chart in the thousands reads "¥3,500" and a penny stock "$0.125".
-    - **Studies.** Volume bars, moving averages and Bollinger Bands are drawn on the chart when switched on, with a legend in the top left.
+    - **Studies.** Volume bars, the moving averages, Supertrend (in `--mark-up` or `--mark-down` by its side), parabolic SAR (dots), and Bollinger, Keltner and Donchian bands are drawn on the chart when switched on, with a legend in the top left. Each overlay is an `Overlay` (one key, one or more lines) in `ui/charts/price.ts`, so the legend, the hover readout and the scale handle them alike.
     - **Support & resistance.** The three most touched levels from the chart's own swings, as dashed lines labelled with their price and touches.
-    - **Marked prices.** The user's prices (`instrument-notes.ts`) as dotted lines labelled "Yours". Their labels are placed first; a level's label that would overlap one is left off. Lines outside the chart's scale aren't drawn, so a far-off price doesn't squash the chart.
+    - **Marked prices.** The user's prices (`instrument/notes.ts`) as dotted lines labelled "Yours". Their labels are placed first; a level's label that would overlap one is left off. Lines outside the chart's scale aren't drawn, so a far-off price doesn't squash the chart.
     - **Dividends.** A D (dividend) or S (split) above the plot's bottom on the bar of the event, with the amount or ratio in the hover readout.
     - **VWAP and SMA 200.** With Moving averages on, SMA 200 joins on daily bars and VWAP on 1D, both dashed in `--muted`.
-    - **Panes.** RSI, MACD, volatility and drawdown each get a pane underneath, with the same side margins so the time axes line up.
+    - **Panes.** ADX, RSI, MACD, the stochastic, ROC, %R, CCI, ATR, volatility, drawdown, OBV, MFI, CMF and A/D each get a pane underneath (`PANE_STUDIES`), with the same side margins so the time axes line up.
 - **Signals.** With Signals on, each signal is a triangle at its bar: ▲ under the line for an upward cross, ▼ over it for a downward one. They use `--mark-up` and `--mark-down`, a green and a red that differ from the price line's, outlined in the panel colour so they show on it.
 - **Hover.** Hovering over the price chart or a pane (or dragging sideways on a phone) marks the nearest bar with a dashed line and a dot on each line. Its values show in the top-right corner, coloured and ordered like the legend:
-    - **Dates.** The readout starts with the date, `DD MMM YY` (`chartDate` in `ui/format.ts`, English months whatever the locale), with the time added for intraday bars, on the exchange's clock.
+    - **Dates.** The readout starts with the date, `DD MMM YY` (`chartDate` in `ui/common/format.ts`, English months whatever the locale), with the time added for intraday bars, on the exchange's clock.
     - **Price chart values:** the close, the Bollinger Bands (upper / mid / lower) and the moving averages. Over 1D it also shows the previous close.
     - **Pane values:** the pane's lines.
     - **Signals and warm-up.** A second line names any signal on the bar. Values still warming up show "—".
@@ -397,7 +416,7 @@ Charts are plain SVG built with `svg()` (`ui/charts/`). They're coloured by `--c
 
 - **Screens.**
     - **Signed out:** the splash (`ui/sign-in.ts`) with the title and the email and password sign-in centred on it. The backdrop is a candlestick chart drawn as SVG from a seeded random walk (`rng` in `core/math.ts`), so it's the same every load and needs no image file.
-    - **Signed in:** a top bar (wordmark, then Help, the Settings cog and Sign out on the right) and a rail down the side with two groups. Above the rail and the list, a strip of index quotes (`ui/ticker.ts`) shows each index's price, day's move and a dot for whether its market is open, refreshed with the rows. **Watchlists** holds the user's own lists, with **Create** at the bottom; **Screens** holds the **Screener**; **Market lists** holds the curated ones, in their `sort_order`. Under 760 px the rail becomes a tab strip.
+    - **Signed in:** a top bar (wordmark, then Help, the Settings cog and Sign out on the right) and a rail down the side with two groups. Above the rail and the list, a strip of index quotes (`ui/ticker.ts`) shows each index's price, day's move and a dot for whether its market is open, refreshed with the rows. Its scrollbar is hidden, so ‹ and › buttons over its ends page it by 80% of its width, each shown only while there's more that way (on scroll and a `ResizeObserver`). **Watchlists** holds the user's own lists, with **Create** at the bottom; **Screens** holds the **Screener**; **Market lists** holds the curated ones, in their `sort_order`. Under 760 px the rail becomes a tab strip.
     - **Lists.** A user's list shows the search box and **Rename** and **Delete** above its quote rows. A market list is read only: no search, no actions and no **×** on its rows.
 - **Quote rows.** `ui/quote-rows.ts`. Each row shows the symbol and name, today's sparkline, the price and the day's move. Prices refresh every minute while the tab is visible.
     - **Views.** A bar above the list switches between **Quotes** (the rows), **Returns**, **Heatmap** and **Correlation** (`ui/list-views.ts`). The quote rows stay one element across views, so they keep filling; the other views are rebuilt from each row's `RowStat` (price, move, period returns, relative strength, daily bars, latest signal) after each fill. The view, the returns table's sort and the heatmap's period hold for the session, across lists.
@@ -411,38 +430,39 @@ Charts are plain SVG built with `svg()` (`ui/charts/`). They're coloured by `--c
     - **Sort.** A bar above the rows sorts them by list order, top gainers or top losers (the day's move), or strongest (relative strength); rows without a value go last. The choice holds for the session, across lists, and is re-applied after each refresh; the focused row keeps its focus.
     - **Signal tags.** A row with a signal in its last five daily bars gets a tag after the symbol: the latest signal's code and an arrow (`BB▼`, `MA▲`). The tooltip lists every one of them with its date, and screen readers get the latest in words. The tags are worked out once per list, as daily signals change once a day.
     - **Relative strength.** Under the move, each row shows its move over the last 63 daily bars (about three months) against the benchmark's over the same days, as a percentage ahead or behind: `(1 + instrument move) / (1 + benchmark move) - 1`, with the benchmark matched by day as in `rebase()`. The benchmark is Settings' default comparison, else the S&P 500 (`SPX`) if the catalogue has it; the index itself gets none.
-- **Screener.** A read-only screen (`?list=signals`) of every instrument in the user's own watchlists, each once, with a signal in its last `RECENT_BARS` (5) daily bars or a price within 2% (`NEAR_52W`) of its 52-week high or low, or relative strength in the top quarter (`LEADER_SHARE`) and ahead of the benchmark, the latest signal first. Toggles above it pick screens (each signal kind, near a 52-week high, near a 52-week low, leaders); with none on it shows every hit, and the choice holds for the session. It's worked out when the screen opens (`scan()` in `ui/watchlists.ts`, through `recentSignals()` in `ui/quote-rows.ts`, which the row tags use too), and again after any change to the lists. Its rows are ordinary quote rows, so they carry the tags, relative strength and the instrument panel.
-- **Instrument panel.** `ui/instrument.ts`. Choosing a row opens the panel beside the rows, or in their place at 1180 px and under.
-    - **Contents.** The panel shows the price and move, a chart with range buttons and study toggles, range bars (where the price sits between the day's and the 52-week low and high, `rangeBars()` in `ui/instrument-tables.ts`) and the stats the source has, in one list that flows down up to three balanced columns (CSS `columns` on `.facts`), so a narrow panel never leaves a short column. The History toggle adds a table of the range's bars, newest first: close, change and volume.
-    - **Study groups.** The toggles come in labelled rows from `STUDY_GROUPS` in `ui/chart-options.ts`: Chart (style, marks and tables), Trend, Momentum, Volatility, and Volume & money flow. A new study goes in its group there; the flat list Settings and the saved preferences use is derived from it. Each row's name sits in a column to its left, or above it where the chart card is under 30rem (a container query).
+- **Screener.** A read-only screen (`?list=signals`) of every instrument in the user's own watchlists, each once, with a signal in its last `RECENT_BARS` (5) daily bars or a price within 2% (`NEAR_52W`) of its 52-week high or low, or relative strength in the top quarter (`LEADER_SHARE`) and ahead of the benchmark, the latest signal first. Toggles above it pick screens (each signal kind, near a 52-week high, near a 52-week low, leaders); with none on it shows every hit, and the choice holds for the session. It's worked out when the screen opens (`scan()` in `ui/screener.ts`, through `recentSignals()` in `ui/quote-rows.ts`, which the row tags use too), and again after any change to the lists. Its rows are ordinary quote rows, so they carry the tags, relative strength and the instrument panel.
+- **Instrument panel.** `ui/instrument/panel.ts`. Choosing a row opens the panel beside the rows, or in their place at 1180 px and under.
+    - **Contents.** The panel shows the price and move, a chart with range buttons and study toggles, range bars (where the price sits between the day's and the 52-week low and high, `rangeBars()` in `ui/instrument/tables.ts`) and the stats the source has, in one list that flows down up to three balanced columns (CSS `columns` on `.facts`), so a narrow panel never leaves a short column. The History toggle adds a table of the range's bars, newest first: close, change and volume.
+    - **Study groups.** The toggles come in compact labelled rows from `STUDY_GROUPS` in `ui/common/chart-options.ts`: Chart (style, marks and tables), Trend, Momentum, Volatility, and Volume & money flow. Each study there has a short label (the toggle), a full name (its tooltip, and the search in Settings and Help) and a line on what it shows (Help). A new study goes in its group there; Settings' groups and the flat list the saved preferences use are derived from it. Each row's name sits in a column to its left, or above it where the chart card is under 30rem (a container query).
     - **Technical summary.** Under the chart, from the daily bars whatever the chart's range (`summaryCard()`): the price against its 50- and 200-day averages, RSI with its zone, MACD against its signal, the distance from the 52-week high and low, and, with a benchmark, beta over a year and correlation over three months.
     - **Seasonality.** The Seasonality toggle fetches the MAX range once per panel and tabulates `seasonality()`, tinted by each month's average move (`seasonTable()`).
     - **Track record.** With Signals on, a table under the chart of each kind of signal on it: how often, the median move 20 bars later and how often it ended higher (`trackTable()`).
     - **Risk.** The stats end with one full-width line: the 14-day average true range, it as a share of the price, and a stop 2 ATRs under the last close (`STOP_ATR`), from the daily bars whatever the chart's range. `.stats` is a size container, so the line stacks when the panel (not the viewport) is under 40rem.
-    - **Notes.** `ui/instrument-notes.ts`: the user's note, saved 800 ms after typing stops and on blur, and marked prices (up to 10), added with **Mark price** and removed with ×, each saved at once to `user_annotation`. The chart redraws with them.
+    - **Notes.** `ui/instrument/notes.ts`: the user's note, saved 800 ms after typing stops and on blur, and marked prices (up to 10), added with **Mark price** and removed with ×, each saved at once to `user_annotation`. The chart redraws with them.
     - **Refresh.** An open panel refreshes its quote and chart every minute, quietly: the chart isn't dimmed, and a failed refresh leaves the last prices up.
-- **Compare with.** `choiceMenu()` in `ui/choice-menu.ts` is a button styled like **Rename** that opens a popover list, following the ARIA combobox and listbox pattern. On the chart it offers the catalogue's indices, then the list's other instruments; a pick adds a chip (keyed by its line's colour, with × to remove it), and the button turns to "Add…" and is disabled at three. Settings uses the same menu for the default comparison, styled there like its select.
+- **Compare with.** `choiceMenu()` in `ui/common/choice-menu.ts` is a button styled like **Rename** that opens a popover list, following the ARIA combobox and listbox pattern. On the chart it offers the catalogue's indices, then the list's other instruments; a pick adds a chip (keyed by its line's colour, with × to remove it), and the button turns to "Add…" and is disabled at three. Settings uses the same menu for the default comparison, styled there like its select.
     - **The popover.** The list is a native `popover`, so light dismiss and Escape come from the browser. It opens below the button, or above when there's more room, and follows it on scroll and resize, clamped to the visible area (`visualViewport`). With a mouse it closes when the button scrolls out of view. On touch (`pointer: coarse`) it never closes by itself and doesn't focus the search box on opening, because the on-screen keyboard resizes the view and covers the button.
     - **Keyboard.** Typing a letter on the button opens the list and starts the search. Text in the search field filters the indices by symbol or name. ↑ and ↓ move the active option (`aria-activedescendant`), Enter picks it, and Tab closes the list.
     - **Default.** A chart opens compared with the default index from Settings > Charts (`chart-compare`); choices on the chart are for that view only.
-- **Settings.** `ui/settings.ts` is a native `<dialog>`. `showModal()` traps focus, closes on Escape and returns focus to the cog.
+- **Settings.** `ui/settings.ts` is a `pagedDialog()` (`ui/common/dialog.ts`): a native `<dialog>` of pages, one shown at a time, back on the menu when it closes. `showModal()` traps focus, closes on Escape and returns focus to the cog.
     - **Menu.** It shows who is signed in (name and email) and a row for each page with its current value: **Account** (the name, or "Add your name"), **Theme** (its name) and **Charts** (the default range, style and indicators, and comparison, e.g. "1Y · Candles, Volume · vs UKX").
     - **Navigation.** Choosing a row shows its page and focuses its heading. "← Settings" goes back and focuses the row again. Closing the dialog leaves it on the menu for next time.
     - **Account.** The Account page edits the name in place and saves it to the profile. The profile is read each time Settings opens.
-- **Preferences.** `ui/preferences.ts` saves each preference in localStorage and, while signed in, to `user_preference`.
+    - **Charts.** The default range and comparison, and the default style and indicators as a menu: **Search indicators**, then a row per group showing what's on in it, each opening a page of its checkboxes (`INDICATOR_GROUPS`). The search page filters every indicator as you type (`searchFilter()` in `ui/common/dom.ts`), by its label, full name or group, marking the match in its name; a study's checkboxes on the two pages stay in step.
+- **Preferences.** `ui/common/preferences.ts` saves each preference in localStorage and, while signed in, to `user_preference`.
     - **At sign-in**, the account's values replace this device's, and any the account lacks are copied up from this device.
     - **After that**, each change is written to both; if the account write fails, the change still holds on this device.
     - **No flash.** An inline script in `index.html` applies the theme before first paint, so a light page never flashes dark.
     - **Defaults.** The range defaults to 1Y and the indicators to volume only. A chart's own toggles change only that view.
     - **Live updates.** Changing the defaults redraws an open chart straight away: Settings fires `trade-lens:studies-changed` on `window`, and the open panel listens for it until it closes.
 - **URL.** `ui/url.ts` keeps the open list and instrument in the query string, so they can be bookmarked: `?list=<key>&symbol=<SYMBOL:EXCHANGE>`.
-    - **List keys.** The key is a user list's id or a market list's slug (`listKey()`). `venue()` in `ui/format.ts` builds the symbol part.
+    - **List keys.** The key is a user list's id or a market list's slug (`listKey()`). `venue()` in `ui/common/format.ts` builds the symbol part.
     - **Title.** The page title follows the URL ("US Tech – Trade Lens"), and with an instrument open, its price and move too ("AVGO $327.89 +0.21% – US Tech – Trade Lens"), updated with each refresh (`setTitle()`).
     - **Why a query string.** It's a query string, not a path, because GitHub Pages has no fallback to `index.html` for deeper paths.
     - **History.** Choosing a list or an instrument, or closing the panel, adds a history entry, so Back and Forward step through them (and Back closes the panel on a phone). Corrections, such as a renamed or deleted list, replace the entry instead.
     - **Opening a URL.** On start-up, and after signing in from a bookmark, the view opens what the URL names. A list the user can't see falls back to their first list, and an instrument not in the list opens no panel.
 - **Theme.** All colours are CSS variables in `src/styles/theme.css`: Dark on `:root, [data-theme="dark"]`, and each other theme under its own `[data-theme="…"]` block. Dark is the default.
-    - **Themes.** Dark, Light, Terminal (black and orange), Midnight (deep blue, teal and coral), Paper (warm light) and High contrast (black and yellow). `THEMES` in `ui/preferences.ts` lists them, and `THEME_LABELS` in `ui/settings.ts` names them.
+    - **Themes.** Dark, Light, Terminal (black and orange), Midnight (deep blue, teal and coral), Paper (warm light) and High contrast (black and yellow). `THEMES` in `ui/common/preferences.ts` lists them, and `THEME_LABELS` in `ui/settings.ts` names them.
     - **Every theme defines every variable.** Selectors aren't scoped to `:root`, so a Settings swatch (`span.swatch[data-theme=…]`) draws a theme's panel, accent, up and down colours in place.
     - **Adding a theme.** Add its block to `theme.css`, its name to `THEMES` and `THEME_LABELS`, and its page colour to the `inks` map in `index.html`'s before-paint script.
     - Dark's surfaces are navy-slate, with one amber accent (`--signal`) for actions; each theme picks its own accent.
@@ -459,8 +479,10 @@ Charts are plain SVG built with `svg()` (`ui/charts/`). They're coloured by `--c
     - Visible focus rings.
     - Keyboard support in every control.
     - The splash's price line doesn't animate under `prefers-reduced-motion`.
-- **Help.** `ui/help.ts` is a native `<dialog>` like Settings, opened by the question mark beside the cog: the keyboard shortcuts in groups (anywhere, on the chart, in a menu) and what the mouse does on the chart, with the keys in `<kbd>`.
-- **Dialogs.** `ask()` in `ui/dialog.ts` covers confirmations and short forms (Delete and Rename). It's a native `<dialog>`, styled by `.dialog` like Settings, with a title, an optional message and any number of required text fields. It resolves to the trimmed field values in order (`[]` for a plain confirmation), or to `null` on Cancel, Escape or a click on the backdrop.
+- **Help.** `ui/help.ts` is a `pagedDialog()` like Settings, opened by the question mark beside the cog. Its menu opens with what the index strip shows (**Market indices**), then two pages:
+    - **Keyboard shortcuts**, in groups (anywhere, on the chart, in a menu) and what the mouse does on the chart, with the keys in `<kbd>`.
+    - **Chart indicators**, laid out like Settings' Charts: **Search indicators** (by name, group or words in the description, with the match marked) and a page per group (`STUDY_GROUPS`) giving each indicator's full name and what it shows.
+- **Dialogs.** `ask()` in `ui/common/dialog.ts` covers confirmations and short forms (Delete and Rename). It's a native `<dialog>`, styled by `.dialog` like Settings, with a title, an optional message and any number of required text fields. It resolves to the trimmed field values in order (`[]` for a plain confirmation), or to `null` on Cancel, Escape or a click on the backdrop.
 
 ## 9. Checks and tooling
 
@@ -472,11 +494,14 @@ Charts are plain SVG built with `svg()` (`ui/charts/`). They're coloured by `--c
 | `npm run preview`                                 | serve `dist/` on the same port                                                              |
 | `npm run format`                                  | Prettier                                                                                    |
 | `npm run functions:check`                         | `deno check` the market function                                                            |
+| `npm run smoke`                                   | smoke tests (`scripts/smoke.ts`, run by Deno)                                               |
 | `npm run functions:deploy -- --project-ref <ref>` | deploy it (`supabase --workdir src`, since the CLI's `supabase/` folder lives under `src/`) |
 
 Deno and the Supabase CLI are devDependencies, so neither needs a global install.
 
-There's no automated test suite yet. Two parts have been tested against stand-ins, but those harnesses aren't in the repo:
+`npm run smoke` checks the pure code: the indicator, performance and signal maths against worked values (RSI on Wilder's sample data, for one), the number formats, and that the chart option tables agree with each other and with the market function's ranges. Add a check there when you change that code. It doesn't type-check (`tsc` covers `src/`) and it has no DOM.
+
+There's no browser test suite yet. Two parts have been tested against stand-ins, but those harnesses aren't in the repo:
 
 - **The SQL** (grants, policies, triggers, seeding, and the upgrade through `migration.sql` compared with a new install), using PGlite for Supabase's roles and `auth` schema.
 - **The UI flows**, using Playwright against a mocked Supabase.
@@ -491,9 +516,9 @@ There's no automated test suite yet. Two parts have been tested against stand-in
     - `npm run format` on the files you touched.
 - **Visual changes:** check a desktop and a phone viewport, in a dark and a light theme.
 - **Common changes:**
-    - **A new chart style or scale** (like Candles and Log scale): add it to `Study` and `STUDY_LABELS` in `ui/chart-options.ts`, which gives it a toggle and a Settings default, then handle it in `ui/charts/price.ts`.
-    - **A new indicator:** add the maths to `analysis/indicators.ts` (and a signal to `signals.ts` if it has one), its label and toggle to `ui/chart-options.ts`, then draw it in `ui/charts/price.ts` or a pane in `panes.ts`.
-    - **A new preference:** add its name to `ui/preferences.ts` (and to `SYNCED` if it should follow the account). The database needs no change.
+    - **A new chart style or scale** (like Candles and Log scale): add it to `Study` and `STUDY_GROUPS` in `ui/common/chart-options.ts`, which gives it a toggle and a Settings default, then handle it in `ui/charts/price.ts`.
+    - **A new indicator:** add the maths to `analysis/indicators.ts` (and a signal to `signals.ts` if it has one), its label and toggle to `ui/common/chart-options.ts`, then draw it in `ui/charts/price.ts` or a pane in `panes.ts`.
+    - **A new preference:** add its name to `ui/common/preferences.ts` (and to `SYNCED` if it should follow the account). The database needs no change.
     - **A new market list:** add it to the catalogue lists in `db/seed.sql`, with members as `SYMBOL` or `SYMBOL:EXCHANGE` where a symbol is listed on more than one venue.
     - **A new provider:** see section 5.
     - **A schema change:** see section 3.

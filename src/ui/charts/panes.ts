@@ -29,9 +29,9 @@ import {
     williamsR,
 } from "../../analysis/indicators";
 import { invLerp, lerp } from "../../core/math";
-import type { PaneStudy } from "../chart-options";
-import { svg } from "../dom";
-import { compact } from "../format";
+import type { PaneStudy } from "../common/chart-options";
+import { svg } from "../common/dom";
+import { compact } from "../common/format";
 import {
     barDate,
     barWidth,

@@ -5,7 +5,7 @@
 import { type Found, searchMarket } from "../data/market";
 import type { Client } from "../data/supabase";
 import { catalogueFound, type InstrumentSummary as Summary, searchInstruments } from "../data/watchlists";
-import { button, el, errorText } from "./dom";
+import { button, el, errorText } from "./common/dom";
 
 export const SEARCH_ID = "instrument-search"; // the field, which "/" focuses (watchlists.ts)
 
