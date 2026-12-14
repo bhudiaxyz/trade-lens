@@ -15,6 +15,22 @@
     width: min(92vw, 27rem);
 }
 
+/* Help's menu opens with what the index strip shows. */
+.dialog .strip-help {
+    display: grid;
+    gap: 0.35rem;
+}
+
+.dialog .strip-help h3 {
+    margin: 0;
+    font-size: var(--text-md);
+}
+
+.dialog .strip-help p {
+    margin: 0;
+    font-size: var(--text-sm);
+}
+
 /* Help: a group heading, then a row per shortcut, the keys in a fixed column and what they do beside them. */
 .dialog .keys h3 {
     margin: 0 0 0.35rem;
@@ -41,6 +57,44 @@
 
 .dialog .keys dd {
     margin: 0;
+}
+
+/* The part of a name that matches the search (searchFilter() in ui/dom.ts). */
+.dialog mark {
+    color: inherit;
+    background: color-mix(in srgb, var(--study-a) 35%, transparent);
+    border-radius: 2px;
+}
+
+/* Help's indicator pages: each indicator's name, then what it shows. */
+.dialog .about {
+    margin: 0;
+}
+
+.dialog .about > div {
+    display: grid;
+    gap: 0.15rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--row-rule);
+}
+
+.dialog .about > div[hidden] {
+    display: none;
+}
+
+.dialog .about dt {
+    font-weight: 500;
+}
+
+.dialog .about dt .group,
+.dialog .about dd {
+    color: var(--muted);
+    font-weight: 400;
+}
+
+.dialog .about dd {
+    margin: 0;
+    font-size: var(--text-sm);
 }
 
 .dialog kbd {
@@ -115,8 +169,11 @@
     border-color: var(--rule-hover);
 }
 
+/* Fills its column and truncates there: a long value (a group's indicators) ends in … rather than running under the
+   label. */
 .dialog .menu-item .value {
-    justify-self: end;
+    min-width: 0;
+    text-align: right;
     color: var(--muted);
     font-weight: 400;
     font-size: var(--text-sm);
@@ -147,6 +204,10 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.5rem;
+}
+
+.choice[hidden] {
+    display: none;
 }
 
 .choice {
@@ -205,6 +266,12 @@
     font-size: var(--text-md);
 }
 
+/* An indicator tile's name shares the box's line, wrapping beside it rather than under it. */
+.choices.studies .choice .text {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
 .choice input {
     accent-color: var(--signal);
     margin: 0;
@@ -256,9 +323,11 @@
     gap: 0.4rem;
 }
 
-.dialog .field label {
+.dialog .field label,
+.dialog .field > .label {
     color: var(--muted);
     font-size: var(--text-sm);
+    margin: 0;
 }
 
 /* In Settings, a choiceMenu() button sits among form fields, so it takes the select's look. */

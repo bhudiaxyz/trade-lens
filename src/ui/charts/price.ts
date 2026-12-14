@@ -1,7 +1,7 @@
 // The instrument panel's price chart: price as a line over a faded area (or as candles), on a linear or log scale,
 // price labels on the left, time labels underneath, and (for one day) the previous close dotted and labelled; volume
-// bars, moving averages, Bollinger Bands, support and resistance, signal markers and dividend and split markers when
-// those studies are on; the user's marked prices; and up to three comparisons, rebased to the first close, when the
+// bars, moving averages, Supertrend, parabolic SAR, Bollinger Bands, Keltner and Donchian channels, support and
+// resistance, signal markers and dividend and split markers when those studies are on; the user's marked prices; and up to three comparisons, rebased to the first close, when the
 // price labels turn to percent from the start. Under a mouse, a tag on the price axis follows the pointer, and a drag
 // measures the move between two bars.
 
@@ -10,11 +10,17 @@ import {
     barsPerYear,
     bollinger,
     DAY_S,
+    donchian,
+    ema,
     isIntraday,
+    keltner,
+    type Line,
     levels,
+    parabolicSar,
     PERIODS,
     rebase,
     sma,
+    supertrend,
     vwap,
 } from "../../analysis/indicators";
 import { type Signal, signalLabel } from "../../analysis/signals";
@@ -54,11 +60,17 @@ const MARK_SIZE = 11;
 const LEVELS_SHOWN = 3; // support and resistance lines, the most touched
 const LABEL_GAP = 20; // a line's label is left off if it would overlap another's
 const EVENT_Y = 12; // dividend and split letters' height above the plot's bottom
+const SAR_R = 1.6; // a parabolic SAR dot's radius
+
 const DAILY_PER_YEAR = 200; // bars a year above which they're daily, so SMA 200 is the 200-day average
 const TAG_H = 18; // the price axis tag's height
 
 // The comparisons' classes, in order (instrument.css); a chart takes as many comparisons as there are.
 export const COMPARE_CLASSES = ["compare", "compare-b", "compare-c"] as const;
+
+// A study drawn over the price: its legend key and label, its lines (or dots), and `value` when the readout should
+// show one line's values rather than each line's (Supertrend, split by side into two).
+type Overlay = { cls: string; label: string; lines: { cls: string; line: Line; dots?: boolean }[]; value?: Line };
 
 // Mouse-only extras (touch keeps its drag for the hover readout): a tag on the price axis at the pointer's height,
 // with `tag`'s text (the price there and its gap to the latest close), and a drag across the plot that shades the
@@ -141,28 +153,82 @@ export function priceChart(
     const closes = pts.map((p) => p.c);
     // Candles need opens, highs and lows; a function deployed before it sent them gets the line.
     const candles = opts.studies.has("candles") && series.o != null;
-    // Moving averages: SMA 20 and 50, with SMA 200 on daily bars (the long-term trend) and VWAP over one day.
+    // Lines over the price, each with a legend key (`cls`) and its values in the hover readout: SMA 20 and 50, with
+    // SMA 200 on daily bars (the long-term trend) and VWAP over one day; EMA 20 and 50; Supertrend, in the colour of
+    // its side; parabolic SAR as dots; Keltner and Donchian channels.
     const times = pts.map((p) => p.t);
+    const [highs, lows] = [pts.map((p) => p.h), pts.map((p) => p.l)];
     const daily = !isIntraday(times) && barsPerYear(times) > DAILY_PER_YEAR;
-    const ma: { cls: string; label: string; line: (number | null)[] }[] = [];
+    const over: Overlay[] = [];
+    const one = (cls: string, label: string, line: Line): Overlay => ({ cls, label, lines: [{ cls, line }] });
     if (opts.studies.has("ma")) {
-        ma.push(
-            { cls: "study-a", label: `SMA ${PERIODS.smaFast}`, line: sma(closes, PERIODS.smaFast) },
-            { cls: "study-c", label: `SMA ${PERIODS.smaSlow}`, line: sma(closes, PERIODS.smaSlow) }
+        over.push(
+            one("study-a", `SMA ${PERIODS.smaFast}`, sma(closes, PERIODS.smaFast)),
+            one("study-c", `SMA ${PERIODS.smaSlow}`, sma(closes, PERIODS.smaSlow))
         );
         if (daily && pts.length > PERIODS.smaLong)
-            ma.push({ cls: "study-m", label: `SMA ${PERIODS.smaLong}`, line: sma(closes, PERIODS.smaLong) });
+            over.push(one("study-m", `SMA ${PERIODS.smaLong}`, sma(closes, PERIODS.smaLong)));
         if (opts.range === "1d" && isIntraday(times))
-            ma.push({
-                cls: "study-m",
-                label: "VWAP",
-                line: vwap(
-                    pts.map((p) => p.h),
-                    pts.map((p) => p.l),
-                    closes,
-                    pts.map((p) => p.v)
-                ),
-            });
+            over.push(
+                one(
+                    "study-m",
+                    "VWAP",
+                    vwap(
+                        highs,
+                        lows,
+                        closes,
+                        pts.map((p) => p.v)
+                    )
+                )
+            );
+    }
+    if (opts.studies.has("ema"))
+        over.push(
+            one("study-a dashed", `EMA ${PERIODS.smaFast}`, ema(closes, PERIODS.smaFast)),
+            one("study-c dashed", `EMA ${PERIODS.smaSlow}`, ema(closes, PERIODS.smaSlow))
+        );
+    if (opts.studies.has("supertrend")) {
+        const st = supertrend(highs, lows, closes);
+        // Split by side; each side's line runs one bar into the next, so a flip reads as a step, not a gap.
+        const side = (d: 1 | -1) => st.line.map((v, i) => (st.dir[i] === d || st.dir[i - 1] === d ? v : null));
+        over.push({
+            cls: "trend-up",
+            label: `Supertrend ${PERIODS.supertrend.n}, ${PERIODS.supertrend.k}`,
+            lines: [
+                { cls: "trend-up", line: side(1) },
+                { cls: "trend-down", line: side(-1) },
+            ],
+            value: st.line,
+        });
+    }
+    if (opts.studies.has("sar"))
+        over.push({
+            cls: "study-b",
+            label: "SAR",
+            lines: [{ cls: "study-b", line: parabolicSar(highs, lows), dots: true }],
+        });
+    if (opts.studies.has("keltner")) {
+        const k = keltner(highs, lows, closes);
+        const { n, k: mult } = PERIODS.keltner;
+        over.push({
+            cls: "study-a",
+            label: `KC ${n}, ${mult}`,
+            lines: [
+                { cls: "study-a dotted", line: k.upper },
+                { cls: "study-a dotted", line: k.lower },
+            ],
+        });
+    }
+    if (opts.studies.has("donchian")) {
+        const d = donchian(highs, lows);
+        over.push({
+            cls: "study-c",
+            label: `DC ${PERIODS.donchian}`,
+            lines: [
+                { cls: "study-c dotted", line: d.upper },
+                { cls: "study-c dotted", line: d.lower },
+            ],
+        });
     }
     const bands = opts.studies.has("bollinger") ? bollinger(closes) : null;
     const prev = opts.range === "1d" ? opts.previousClose : null;
@@ -195,9 +261,12 @@ export function priceChart(
     const values = closes.concat(
         prev ?? [],
         candles ? pts.flatMap((p) => [p.h, p.l]) : [],
-        ...[...ma.map((m) => m.line), bands?.upper ?? [], bands?.lower ?? [], ...benches.map((b) => b.line)].map((l) =>
-            l.filter((v): v is number => v != null)
-        )
+        ...[
+            ...over.flatMap((o) => o.lines.map((l) => l.line)),
+            bands?.upper ?? [],
+            bands?.lower ?? [],
+            ...benches.map((b) => b.line),
+        ].map((l) => l.filter((v): v is number => v != null))
     );
     let lo = Math.min(...values);
     let hi = Math.max(...values);
@@ -305,9 +374,15 @@ export function priceChart(
             keys.push(["study-b", `BB ${PERIODS.bollinger.n}, ${PERIODS.bollinger.k}`]);
         }
     }
-    for (const m of ma) {
-        root.append(svg("path", { class: m.cls, d: path(m.line, x, y) }));
-        keys.push([m.cls, m.label]);
+    for (const o of over) {
+        for (const l of o.lines) {
+            if (!l.dots) root.append(svg("path", { class: l.cls, d: path(l.line, x, y) }));
+            else
+                l.line.forEach((v, i) => {
+                    if (v != null) root.append(svg("circle", { class: `sar ${l.cls}`, cx: x(i), cy: y(v), r: SAR_R }));
+                });
+        }
+        keys.push([o.cls, o.label]);
     }
     for (const b of benches) {
         root.append(svg("path", { class: b.cls, d: path(b.line, x, y) }));
@@ -406,10 +481,10 @@ export function priceChart(
             for (const v of band) dots.push(["study-b", v == null ? null : y(v)]);
             text.push(["study-b", band.map(at).join(" / ")]);
         }
-        for (const m of ma) {
-            const v = m.line[i];
-            dots.push([m.cls, v == null ? null : y(v)]);
-            text.push([m.cls, at(v)]);
+        for (const o of over) {
+            const vs = o.value ? [o.value[i]] : o.lines.map((l) => l.line[i]);
+            for (const v of vs) dots.push([o.cls, v == null ? null : y(v)]);
+            text.push([o.cls, vs.map(at).join(" / ")]);
         }
         const notes = [...(marksAt.get(i)?.map(signalLabel) ?? []), ...(eventsAt.get(i) ?? [])];
         return { dots, text, note: notes.join(" · ") || undefined };

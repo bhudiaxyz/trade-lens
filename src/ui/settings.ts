@@ -1,5 +1,6 @@
 // The Settings button (a cog) and its dialog: who is signed in, then a menu of Account (their name), Theme and Charts
-// (the default range, indicators and comparison index), each opening its own page in the same dialog and showing its current value.
+// (the default range, indicators and comparison index), each opening its own page in the same dialog and showing its
+// current value. Charts' indicators are a page per group (chart-options.ts), or found by name on a search page.
 // Choices save as they're made (preferences.ts; the name in data/user-profile.ts).
 
 import type { User } from "@supabase/supabase-js";
@@ -7,10 +8,10 @@ import type { Range } from "../data/market";
 import { getUserProfile, PROFILE_NAME_MAX, saveUserProfile, type UserProfile } from "../data/user-profile";
 import type { Client } from "../data/supabase";
 import { type InstrumentSummary, listIndices } from "../data/watchlists";
-import { INDICATORS, RANGE_LABELS } from "./chart-options";
+import { INDICATOR_GROUPS, INDICATORS, RANGE_LABELS, type Study, type StudyInfo } from "./chart-options";
 import { choiceMenu } from "./choice-menu";
-import { closeOnBackdrop } from "./dialog";
-import { button, el, errorText, svg } from "./dom";
+import { menuItem, page, pagedDialog } from "./dialog";
+import { el, errorText, searchFilter, svg } from "./dom";
 import {
     applyTheme,
     saveCompare,
@@ -32,8 +33,6 @@ const THEME_LABELS: Record<Theme, string> = {
     paper: "Paper",
     contrast: "High contrast",
 };
-
-type Page = { section: HTMLElement; heading: HTMLElement };
 
 const SWATCH = ["deck", "signal", "up", "down"]; // the colours a theme's swatch shows, in order (dialog.css)
 
@@ -61,54 +60,13 @@ function choice(type: "radio" | "checkbox", name: string, value: string, text: s
     const id = `${name}-${value}`;
     const input = el("input", { type, name, value, id });
     input.checked = checked;
-    return { input, tile: el("label", { class: "choice", for: id }, input, text) };
+    const label = el("span", { class: "text" }, text);
+    return { input, label, tile: el("label", { class: "choice", for: id }, input, label) };
 }
 
-// One page of the dialog: a back link (except on the menu), its heading, its content and Done.
-function page(id: string, title: string, back: (() => void) | null, done: () => void, ...content: Node[]): Page {
-    const heading = el("h2", { id, tabindex: "-1" }, title);
-    const head = el("div", { class: "page-head" });
-    if (back) {
-        head.append(button("← Settings", back, "quiet back"));
-    }
-    head.append(heading);
-    const finish = button("Done", done, "primary");
-    const section = el(
-        "section",
-        { class: "page", "aria-labelledby": id },
-        head,
-        ...content,
-        el("div", { class: "dialog-actions" }, finish)
-    );
-    return { section, heading };
-}
-
-// A menu row: what it's for, its current value, and an arrow to its page.
-function menuItem(label: string): { button: HTMLButtonElement; value: HTMLElement } {
-    const value = el("span", { class: "value" });
-    const button = el(
-        "button",
-        { type: "button", class: "menu-item" },
-        el("span", { class: "label" }, label),
-        value,
-        el("span", { class: "chevron", "aria-hidden": "true" }, "›")
-    );
-    return { button, value };
-}
-
-// showModal() traps focus, closes on Escape and returns focus to the cog.
 export function settingsButton(db: Client, user: User): HTMLElement {
     let profile: UserProfile | null = null;
-    const dialog = el("dialog", { class: "dialog settings" });
-    const close = () => dialog.close();
-    const pages: Page[] = [];
-
-    // Moves to a page, focusing its heading (or `focus`) so keyboards and screen readers start there.
-    function show(target: Page, focus: HTMLElement = target.heading): void {
-        for (const p of pages) p.section.hidden = p !== target;
-        dialog.setAttribute("aria-labelledby", target.heading.id);
-        focus.focus();
-    }
+    const { dialog, add, show, close } = pagedDialog("settings");
 
     // The menu: who is signed in, then a row per page.
     const who = el("p", { class: "name" });
@@ -132,7 +90,7 @@ export function settingsButton(db: Client, user: User): HTMLElement {
         el("div", { class: "menu" }, account.button, theme.button, charts.button),
         loadStatus
     );
-    const toMenu = (from: HTMLElement) => () => show(menu, from);
+    const toMenu = (from: HTMLElement): [string, () => void] => ["Settings", () => show(menu, from)];
 
     // Account: the name, saved to the user's profile.
     const nameInput = (id: string, autocomplete: string) =>
@@ -210,17 +168,71 @@ export function settingsButton(db: Client, user: User): HTMLElement {
         saveRange(range.value as Range);
         summarise();
     });
+    // The default style and indicators: a page per group, and a search page over them all. A study's tiles on the
+    // two pages stay in step.
     const studies = savedStudies();
-    const indicators = INDICATORS.map(([value, label]) => {
-        const c = choice("checkbox", "study", value, label, studies.has(value));
+    const inputs = new Map<Study, HTMLInputElement[]>();
+    const tile = (info: StudyInfo, name: string, text: string) => {
+        const c = choice("checkbox", name, info.study, text, studies.has(info.study));
+        inputs.set(info.study, [...(inputs.get(info.study) ?? []), c.input]);
         c.input.addEventListener("change", () => {
-            if (c.input.checked) studies.add(value);
-            else studies.delete(value);
+            if (c.input.checked) studies.add(info.study);
+            else studies.delete(info.study);
+            for (const other of inputs.get(info.study) ?? []) other.checked = c.input.checked;
             saveStudies(studies);
             summarise();
         });
-        return c.tile;
+        return c;
+    };
+    const toCharts = (from: HTMLElement): [string, () => void] => ["Charts", () => show(chartsPage, from)];
+    const groups = INDICATOR_GROUPS.map((g, k) => {
+        const item = menuItem(g.title);
+        const groupPage = page(
+            `settings-group-${k}`,
+            g.title,
+            toCharts(item.button),
+            close,
+            el("p", { class: "message" }, g.about),
+            el(
+                "fieldset",
+                {},
+                el("legend", { class: "visually-hidden" }, g.title),
+                el("div", { class: "choices studies" }, ...g.studies.map((i) => tile(i, "study", i.label).tile))
+            )
+        );
+        item.button.addEventListener("click", () => show(groupPage));
+        return { g, item, groupPage };
     });
+    const find = el("input", {
+        type: "search",
+        id: "settings-find",
+        autocomplete: "off",
+        placeholder: "RSI, money flow, trend…",
+    });
+    const found = INDICATOR_GROUPS.flatMap((g) =>
+        g.studies.map((i) => {
+            const c = tile(i, "study-find", i.name);
+            return { row: c.tile, name: c.label, text: i.name, words: `${i.label} ${i.name} ${g.title}`.toLowerCase() };
+        })
+    );
+    const noMatch = searchFilter(find, found);
+    const search = menuItem("Search indicators");
+    search.value.textContent = "Find one by name";
+    const searchPage = page(
+        "settings-find-title",
+        "Search indicators",
+        toCharts(search.button),
+        close,
+        el("div", { class: "field" }, el("label", { for: "settings-find" }, "Indicator name"), find),
+        el(
+            "fieldset",
+            {},
+            el("legend", { class: "visually-hidden" }, "Matching indicators"),
+            el("div", { class: "choices studies" }, ...found.map((f) => f.row))
+        ),
+        noMatch
+    );
+    search.button.addEventListener("click", () => show(searchPage, find));
     // The same searchable menu as Compare with on the chart.
     const compare = choiceMenu("setting-compare", (value) => {
         saveCompare(value ? Number(value) : null);
@@ -246,15 +258,16 @@ export function settingsButton(db: Client, user: User): HTMLElement {
             el("p", { class: "hint" }, "The range a price chart opens on.")
         ),
         el(
-            "fieldset",
-            {},
-            el("legend", {}, "Default style and indicators"),
-            el("div", { class: "choices studies" }, ...indicators),
+            "div",
+            { class: "field" },
+            el("p", { class: "label", id: "settings-studies-label" }, "Default style and indicators"),
             el(
-                "p",
-                { class: "hint" },
-                "How a price chart opens: candles or a line, linear or log scale, and its indicators."
-            )
+                "div",
+                { class: "menu", role: "group", "aria-labelledby": "settings-studies-label" },
+                search.button,
+                ...groups.map(({ item }) => item.button)
+            ),
+            el("p", { class: "hint" }, "How a price chart opens: its style and which indicators are on.")
         ),
         el(
             "div",
@@ -266,7 +279,7 @@ export function settingsButton(db: Client, user: User): HTMLElement {
         )
     );
 
-    pages.push(menu, accountPage, themePage, chartsPage);
+    add(menu, accountPage, themePage, chartsPage, searchPage, ...groups.map(({ groupPage }) => groupPage));
     account.button.addEventListener("click", () => show(accountPage));
     theme.button.addEventListener("click", () => show(themePage));
     charts.button.addEventListener("click", () => show(chartsPage));
@@ -282,6 +295,10 @@ export function settingsButton(db: Client, user: User): HTMLElement {
         const on = INDICATORS.filter(([s]) => studies.has(s)).map(([, label]) => label);
         const against = indices.find((i) => i.id === savedCompare());
         charts.value.textContent = `${rangeLabel} · ${on.length ? on.join(", ") : "No indicators"}${against ? ` · vs ${against.symbol}` : ""}`;
+        for (const { g, item } of groups) {
+            const picked = g.studies.filter((i) => studies.has(i.study)).map((i) => i.label);
+            item.value.textContent = picked.length ? picked.join(", ") : "None";
+        }
     }
 
     // The profile is read each time Settings opens, so it's never stale.
@@ -299,12 +316,6 @@ export function settingsButton(db: Client, user: User): HTMLElement {
         saveStatus.textContent = "";
         summarise();
     }
-
-    dialog.append(...pages.map((p) => p.section));
-    dialog.addEventListener("close", () => {
-        for (const p of pages) p.section.hidden = p !== menu;
-    });
-    closeOnBackdrop(dialog);
 
     const open = el(
         "button",

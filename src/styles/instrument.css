@@ -338,6 +338,44 @@
     stroke-dasharray: 5 4;
 }
 
+/* Keltner and Donchian channels. */
+.chart .dotted {
+    stroke-dasharray: 2 3;
+}
+
+/* Parabolic SAR's dots. */
+.chart circle.sar {
+    fill: var(--study-b);
+    stroke: none;
+}
+
+/* Lines coloured by direction: Supertrend by its side, and ADX's +DI and −DI. */
+.chart path.trend-up,
+.chart path.trend-down,
+.chart path.mark-up,
+.chart path.mark-down {
+    fill: none;
+    stroke-width: 1.6;
+    vector-effect: non-scaling-stroke;
+}
+
+.chart path.trend-up,
+.chart path.mark-up {
+    stroke: var(--mark-up);
+}
+
+.chart path.trend-down,
+.chart path.mark-down {
+    stroke: var(--mark-down);
+}
+
+.chart .legend .trend-up,
+.chart .hover-label .trend-up,
+.chart .hover-dot.trend-up {
+    fill: var(--mark-up);
+    stroke: none;
+}
+
 .chart .band {
     fill: var(--study-b);
     opacity: 0.08;
@@ -377,8 +415,47 @@
     border-top: 1px solid var(--rule);
 }
 
-.chart-card .toggles.studies {
-    padding-top: 0.4rem;
+/* The studies: a compact row per group, its name in a column on the left, or above its chips where the card is
+   narrow. */
+.chart-card .studies {
+    container-type: inline-size;
+    display: grid;
+    gap: 0.2rem;
+    padding: 0.45rem 0.75rem 0.55rem;
+    border-top: 1px solid var(--rule);
+}
+
+.study-group {
+    display: grid;
+    grid-template-columns: 9rem minmax(0, 1fr);
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.study-group .label {
+    color: var(--muted);
+    font-size: var(--text-xs);
+}
+
+.chart-card .study-group .toggles {
+    gap: 0.15rem;
+    padding: 0;
+    border-top: 0;
+}
+
+.chart-card .study-group .toggles button {
+    padding: 0.2rem 0.5rem;
+}
+
+@container (max-width: 30rem) {
+    .study-group {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.05rem;
+    }
+
+    .study-group + .study-group {
+        margin-top: 0.2rem;
+    }
 }
 
 .compare-row {

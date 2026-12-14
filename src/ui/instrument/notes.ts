@@ -2,10 +2,10 @@
 // price chart draws as lines. Both are saved to their account (data/annotations.ts): the note shortly after typing
 // stops (and when the box loses focus), a price as it's added or removed.
 
-import { getAnnotation, LEVELS_MAX, NOTE_MAX, saveAnnotation, type Annotation } from "../data/annotations";
-import type { Client } from "../data/supabase";
-import type { InstrumentSummary } from "../data/watchlists";
-import { button, el, errorText, statusLine } from "./dom";
+import { getAnnotation, LEVELS_MAX, NOTE_MAX, saveAnnotation, type Annotation } from "../../data/annotations";
+import type { Client } from "../../data/supabase";
+import type { InstrumentSummary } from "../../data/watchlists";
+import { button, el, errorText, statusLine } from "../dom";
 
 const SAVE_DELAY_MS = 800; // after the last key, before the note saves
 

@@ -1,8 +1,11 @@
-// Trade Lens dialogs: ask() for confirmations and short forms, and the backdrop-click rule Settings shares.
+// Trade Lens dialogs: ask() for confirmations and short forms, and the pieces of a dialog of pages (Settings, Help):
+// the pages, their menu rows and the backdrop-click rule.
 
 import { button, el } from "./dom";
 
 export type Field = { label: string; value: string; maxlength?: number; autocomplete?: string };
+
+export type Page = { section: HTMLElement; heading: HTMLElement };
 
 // A click on the backdrop counts as Cancel. It lands on the dialog element itself, as does one in the dialog's own
 // padding, so check that it fell outside the box.
@@ -14,6 +17,69 @@ export function closeOnBackdrop(dialog: HTMLDialogElement): void {
             event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom;
         if (!inside) dialog.close();
     });
+}
+
+// One page of a paged dialog: a link back (`back`: the page's title and how to go there; none on the first page), its
+// heading, its content and Done.
+export function page(
+    id: string,
+    title: string,
+    back: [string, () => void] | null,
+    done: () => void,
+    ...content: Node[]
+): Page {
+    const heading = el("h2", { id, tabindex: "-1" }, title);
+    const head = el("div", { class: "page-head" });
+    if (back) head.append(button(`← ${back[0]}`, back[1], "quiet back"));
+    head.append(heading);
+    const section = el(
+        "section",
+        { class: "page", "aria-labelledby": id },
+        head,
+        ...content,
+        el("div", { class: "dialog-actions" }, button("Done", done, "primary"))
+    );
+    return { section, heading };
+}
+
+// A menu row: what it's for, its current value, and an arrow to its page.
+export function menuItem(label: string): { button: HTMLButtonElement; value: HTMLElement } {
+    const value = el("span", { class: "value" });
+    const button = el(
+        "button",
+        { type: "button", class: "menu-item" },
+        el("span", { class: "label" }, label),
+        value,
+        el("span", { class: "chevron", "aria-hidden": "true" }, "›")
+    );
+    return { button, value };
+}
+
+// A native <dialog> of pages, one shown at a time, back on the first (the menu) whenever it closes. showModal()
+// traps focus, closes on Escape and returns focus to the button that opened it. `show` focuses the page's heading
+// (or `focus`), so keyboards and screen readers start there.
+export function pagedDialog(cls: string): {
+    dialog: HTMLDialogElement;
+    add: (...pages: Page[]) => void;
+    show: (target: Page, focus?: HTMLElement) => void;
+    close: () => void;
+} {
+    const dialog = el("dialog", { class: `dialog ${cls}` });
+    const pages: Page[] = [];
+    const reset = () => pages.forEach((p, i) => (p.section.hidden = i > 0));
+    const show = (target: Page, focus: HTMLElement = target.heading) => {
+        for (const p of pages) p.section.hidden = p !== target;
+        dialog.setAttribute("aria-labelledby", target.heading.id);
+        focus.focus();
+    };
+    const add = (...more: Page[]) => {
+        pages.push(...more);
+        dialog.append(...more.map((p) => p.section));
+        reset();
+    };
+    dialog.addEventListener("close", reset);
+    closeOnBackdrop(dialog);
+    return { dialog, add, show, close: () => dialog.close() };
 }
 
 // A Trade Lens dialog in place of the browser's confirm() and prompt(): a title, an optional message, any text

@@ -23,7 +23,7 @@ import { SIGNAL_NAMES, type SignalKind } from "../analysis/signals";
 import { clamp } from "../core/math";
 import { ask } from "./dialog";
 import { button, el, errorText, statusLine, toggles, typing } from "./dom";
-import { renderInstrument } from "./instrument";
+import { renderInstrument } from "./instrument/panel";
 import { instrumentSearch, SEARCH_ID } from "./instrument-search";
 import { benchmarkIn } from "./preferences";
 import { indexTicker } from "./ticker";

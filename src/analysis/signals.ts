@@ -1,7 +1,20 @@
-// Signals: bars where an indicator crossed a level or another line, found over a run of closes and volumes (oldest
-// first, no gaps), and gaps over opens, highs and lows where the source has them. They record what happened, with the way the cross went; they aren't predictions or advice.
+// Signals: bars where an indicator crossed a level or another line, flipped or diverged, found over a run of closes
+// and volumes (oldest first, no gaps), with gaps over opens, highs and lows where the source has them. They record
+// what happened, with the way it went; they aren't predictions or advice.
 
-import { bollinger, type Line, macd, PERIODS, priorExtreme, rsi, RSI_BANDS, sma } from "./indicators";
+import {
+    bollinger,
+    type Line,
+    macd,
+    PERIODS,
+    priorExtreme,
+    rsi,
+    RSI_BANDS,
+    sma,
+    STOCHASTIC_BANDS,
+    stochastic,
+    supertrend,
+} from "./indicators";
 
 export const VOLUME_SPIKE = 2; // volume at least this many times its trailing average
 
@@ -9,7 +22,26 @@ export const VOLUME_AVERAGE = 20; // bars in that average
 
 export const GAP_MIN = 0.01; // an open at least this share beyond the bar before's high or low
 
-export type SignalKind = "ma" | "macd" | "rsi" | "bollinger" | "breakout" | "volume" | "gap";
+const PIVOT = 3; // a swing high or low for divergence is beyond this many closes either side (so it's known 3 later)
+
+const DIVERGENCE_SPAN = 60; // the swing before must be within this many bars
+
+export const SQUEEZE_BARS = 126; // a squeeze: the Bollinger Bands at their narrowest in this many bars (six months)
+
+const SQUEEZE_RELEASE = 2; // and it's over once they're this many times as wide as at their narrowest
+
+export type SignalKind =
+    | "ma"
+    | "macd"
+    | "rsi"
+    | "bollinger"
+    | "breakout"
+    | "supertrend"
+    | "stochastic"
+    | "divergence"
+    | "squeeze"
+    | "volume"
+    | "gap";
 
 export type Signal = { i: number; kind: SignalKind; dir: "up" | "down"; ratio?: number }; // ratio: volume's multiple, a gap's size
 
@@ -20,6 +52,10 @@ export const SIGNAL_CODES: Record<SignalKind, string> = {
     rsi: "RSI",
     bollinger: "BB",
     breakout: "20D",
+    supertrend: "ST",
+    stochastic: "Stoch",
+    divergence: "Div",
+    squeeze: "Sqz",
     volume: "Vol",
     gap: "Gap",
 };
@@ -31,6 +67,10 @@ export const SIGNAL_NAMES: readonly [SignalKind, string][] = [
     ["rsi", "RSI"],
     ["bollinger", "Bollinger Bands"],
     ["breakout", "20-day breakouts"],
+    ["supertrend", "Supertrend flips"],
+    ["stochastic", "Stochastic turns"],
+    ["divergence", "RSI divergence"],
+    ["squeeze", "Bollinger squeeze"],
     ["volume", "Volume spikes"],
     ["gap", "Gaps"],
 ];
@@ -54,7 +94,26 @@ function into(a: Line, level: Line | number, dir: Signal["dir"], kind: SignalKin
     return all.filter((s) => s.dir === dir);
 }
 
-// `bars` gives opens, highs and lows for gaps; leave it out when the source has only closes.
+// Swing highs (`dir` 1) or lows (-1) of the closes, beyond PIVOT bars either side; RSI disagreeing with the price
+// between one and the one before (a higher high on a lower RSI, a lower low on a higher RSI) is a divergence, dated
+// when the swing is confirmed, PIVOT bars on, so a signal never uses bars after its own.
+function divergences(closes: number[], r: Line, dir: 1 | -1, out: Signal[]): void {
+    let prev = -1;
+    for (let j = PIVOT; j < closes.length - PIVOT; j++) {
+        const around = closes.slice(j - PIVOT, j + PIVOT + 1);
+        if (closes[j] !== (dir > 0 ? Math.max : Math.min)(...around)) continue;
+        const [now, before] = [r[j], prev >= 0 ? r[prev] : null];
+        if (now != null && before != null && j - prev <= DIVERGENCE_SPAN) {
+            const priceFurther = dir > 0 ? closes[j] > closes[prev] : closes[j] < closes[prev];
+            const rsiShort = dir > 0 ? now < before : now > before;
+            if (priceFurther && rsiShort) out.push({ i: j + PIVOT, kind: "divergence", dir: dir > 0 ? "down" : "up" });
+        }
+        prev = j;
+    }
+}
+
+// `bars` gives opens, highs and lows for gaps; leave it out when the source has only closes (the high and low are
+// then the close, for Supertrend and the stochastic).
 export function signals(
     closes: number[],
     volumes: number[],
@@ -71,6 +130,44 @@ export function signals(
     const bands = bollinger(closes);
     out.push(...into(r, high, "up", "rsi"), ...into(r, low, "down", "rsi"));
     out.push(...into(closes, bands.upper, "up", "bollinger"), ...into(closes, bands.lower, "down", "bollinger"));
+
+    // Supertrend changing side; the stochastic's %K crossing %D up while oversold, or down while overbought.
+    const [h, l] = [bars?.h ?? closes, bars?.l ?? closes];
+    const st = supertrend(h, l, closes).dir;
+    st.forEach((d, i) => {
+        const was = st[i - 1];
+        if (d != null && was != null && d !== was) out.push({ i, kind: "supertrend", dir: d > 0 ? "up" : "down" });
+    });
+    const [stochLow, stochHigh] = STOCHASTIC_BANDS;
+    const so = stochastic(h, l, closes);
+    const turns: Signal[] = [];
+    crosses(so.k, so.d, "stochastic", turns);
+    out.push(
+        ...turns.filter((s) => {
+            const k = so.k[s.i] as number;
+            return s.dir === "up" ? k < stochLow : k > stochHigh;
+        })
+    );
+
+    divergences(closes, r, 1, out);
+    divergences(closes, r, -1, out);
+
+    // A squeeze: the bands' width (over the middle) narrower than at any bar in the SQUEEZE_BARS before, once per
+    // squeeze (it lasts until the width is SQUEEZE_RELEASE times its low); the way is the close against the middle.
+    const width = bands.mid.map((m, i) => (m ? ((bands.upper[i] as number) - (bands.lower[i] as number)) / m : null));
+    let narrowest: number | null = null; // the current squeeze's narrowest width, while one lasts
+    width.forEach((w, i) => {
+        if (w == null) return;
+        if (narrowest != null) {
+            narrowest = w > narrowest * SQUEEZE_RELEASE ? null : Math.min(narrowest, w);
+            return;
+        }
+        const past = width.slice(Math.max(0, i - SQUEEZE_BARS), i);
+        if (past.length === SQUEEZE_BARS && past.every((p) => p != null && w < p)) {
+            narrowest = w;
+            out.push({ i, kind: "squeeze", dir: closes[i] >= (bands.mid[i] as number) ? "up" : "down" });
+        }
+    });
 
     // A close beyond the range of the bars before: the first of a run of new highs or lows, not each one.
     const n = PERIODS.breakout;
@@ -115,6 +212,14 @@ export function signalType(kind: SignalKind, dir: Signal["dir"]): string {
             return up ? "Close above the upper band" : "Close below the lower band";
         case "breakout":
             return up ? `New ${PERIODS.breakout}-bar high` : `New ${PERIODS.breakout}-bar low`;
+        case "supertrend":
+            return `Supertrend turned ${up ? "up" : "down"}`;
+        case "stochastic":
+            return up ? "Stochastic turned up while oversold" : "Stochastic turned down while overbought";
+        case "divergence":
+            return up ? "RSI divergence at a low" : "RSI divergence at a high";
+        case "squeeze":
+            return `Squeeze, close ${up ? "above" : "below"} the middle band`;
         case "volume":
             return `Volume spike on ${up ? "an up" : "a down"} bar`;
         case "gap":
@@ -140,6 +245,16 @@ export function signalLabel(s: Signal): string {
             return `Closed ${up ? "above the upper" : "below the lower"} Bollinger Band`;
         case "breakout":
             return `Closed ${up ? "above" : "below"} the ${up ? "highest" : "lowest"} close of the ${PERIODS.breakout} bars before`;
+        case "supertrend":
+            return `Supertrend (${PERIODS.supertrend.n}, ${PERIODS.supertrend.k}) flipped ${up ? "below" : "above"} the price`;
+        case "stochastic":
+            return up
+                ? `Stochastic %K crossed above %D under ${STOCHASTIC_BANDS[0]}`
+                : `Stochastic %K crossed below %D over ${STOCHASTIC_BANDS[1]}`;
+        case "divergence":
+            return up ? "A lower low in price on a higher RSI" : "A higher high in price on a lower RSI";
+        case "squeeze":
+            return `Bollinger Bands at their narrowest in ${SQUEEZE_BARS} bars, close ${up ? "above" : "below"} the middle`;
         case "volume":
             return `Volume ${(s.ratio ?? VOLUME_SPIKE).toFixed(1)}× its ${VOLUME_AVERAGE}-bar average`;
         case "gap":

@@ -59,6 +59,33 @@ export function toggles<T>(
     return { group: el("div", { class: "toggles", role: "group", "aria-label": label }, ...buttons), sync };
 }
 
+// Search as you type over a list: each item shows while its `words` contain the query (case aside), with the first
+// match in its `name` (whose text is `text`) marked. Returns the status line that says when nothing matches.
+export function searchFilter(
+    input: HTMLInputElement,
+    items: { row: HTMLElement; name: HTMLElement; text: string; words: string }[]
+): HTMLElement {
+    const status = el("p", { class: "hint", role: "status", "aria-live": "polite" });
+    input.addEventListener("input", () => {
+        const q = input.value.trim().toLowerCase();
+        for (const it of items) {
+            it.row.hidden = !it.words.includes(q);
+            const at = q ? it.text.toLowerCase().indexOf(q) : -1;
+            it.name.replaceChildren(
+                ...(at < 0
+                    ? [it.text]
+                    : [
+                          it.text.slice(0, at),
+                          el("mark", {}, it.text.slice(at, at + q.length)),
+                          it.text.slice(at + q.length),
+                      ])
+            );
+        }
+        status.textContent = items.some((it) => !it.row.hidden) ? "" : `Nothing matches “${input.value.trim()}”.`;
+    });
+    return status;
+}
+
 // Whether a key went to a text field, where it's typing rather than a shortcut.
 export function typing(event: KeyboardEvent): boolean {
     return event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable]") != null;

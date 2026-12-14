@@ -2,14 +2,14 @@
 // ranges, the key stats grid, the price history, what followed each kind of signal on the chart, a technical summary
 // from the daily bars, and the average move by calendar month.
 
-import { isIntraday, macd, PERIODS, rsi, RSI_BANDS, sma } from "../analysis/indicators";
-import { beta, correlation, type Month, QUARTER_BARS, type Record, YEAR_BARS } from "../analysis/performance";
-import { signalType } from "../analysis/signals";
-import { clamp } from "../core/math";
-import type { DetailResponse, Quote } from "../data/market";
-import type { Point } from "./charts/shared";
-import { el } from "./dom";
-import { change, compact, date, direction, marketTime, MONTHS, percent, ratio } from "./format";
+import { isIntraday, macd, PERIODS, rsi, RSI_BANDS, sma } from "../../analysis/indicators";
+import { beta, correlation, type Month, QUARTER_BARS, type Record, YEAR_BARS } from "../../analysis/performance";
+import { signalType } from "../../analysis/signals";
+import { clamp } from "../../core/math";
+import type { DetailResponse, Quote } from "../../data/market";
+import type { Point } from "../charts/shared";
+import { el } from "../dom";
+import { change, compact, date, direction, marketTime, MONTHS, percent, ratio } from "../format";
 
 const SEASON_FULL = 0.05; // a month's average move that tints its cell fully
 const SEASON_TINT = 60; // that tint, in percent of the direction's colour

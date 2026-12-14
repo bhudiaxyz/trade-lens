@@ -98,7 +98,7 @@ src/
                           seasonality tables
     instrument-notes.ts   the panel's notes card: the user's note and marked prices
     choice-menu.ts        a searchable popover list behind a button (Compare with, Settings' default comparison)
-    chart-options.ts      chart ranges and studies, and their labels
+    chart-options.ts      chart ranges and studies, their labels and groups
     charts/
       shared.ts           geometry (W, LEFT, RIGHT, TOP) and helpers shared by the charts
       sparkline.ts        watchlist-row sparkline and move badge
@@ -414,6 +414,7 @@ Charts are plain SVG built with `svg()` (`ui/charts/`). They're coloured by `--c
 - **Screener.** A read-only screen (`?list=signals`) of every instrument in the user's own watchlists, each once, with a signal in its last `RECENT_BARS` (5) daily bars or a price within 2% (`NEAR_52W`) of its 52-week high or low, or relative strength in the top quarter (`LEADER_SHARE`) and ahead of the benchmark, the latest signal first. Toggles above it pick screens (each signal kind, near a 52-week high, near a 52-week low, leaders); with none on it shows every hit, and the choice holds for the session. It's worked out when the screen opens (`scan()` in `ui/watchlists.ts`, through `recentSignals()` in `ui/quote-rows.ts`, which the row tags use too), and again after any change to the lists. Its rows are ordinary quote rows, so they carry the tags, relative strength and the instrument panel.
 - **Instrument panel.** `ui/instrument.ts`. Choosing a row opens the panel beside the rows, or in their place at 1180 px and under.
     - **Contents.** The panel shows the price and move, a chart with range buttons and study toggles, range bars (where the price sits between the day's and the 52-week low and high, `rangeBars()` in `ui/instrument-tables.ts`) and the stats the source has, in one list that flows down up to three balanced columns (CSS `columns` on `.facts`), so a narrow panel never leaves a short column. The History toggle adds a table of the range's bars, newest first: close, change and volume.
+    - **Study groups.** The toggles come in labelled rows from `STUDY_GROUPS` in `ui/chart-options.ts`: Chart (style, marks and tables), Trend, Momentum, Volatility, and Volume & money flow. A new study goes in its group there; the flat list Settings and the saved preferences use is derived from it. Each row's name sits in a column to its left, or above it where the chart card is under 30rem (a container query).
     - **Technical summary.** Under the chart, from the daily bars whatever the chart's range (`summaryCard()`): the price against its 50- and 200-day averages, RSI with its zone, MACD against its signal, the distance from the 52-week high and low, and, with a benchmark, beta over a year and correlation over three months.
     - **Seasonality.** The Seasonality toggle fetches the MAX range once per panel and tabulates `seasonality()`, tinted by each month's average move (`seasonTable()`).
     - **Track record.** With Signals on, a table under the chart of each kind of signal on it: how often, the median move 20 bars later and how often it ended higher (`trackTable()`).

@@ -42,7 +42,7 @@ Then set up the database, your account and the market-data function as described
 4. **See a list your way**: switch between **Quotes**, **Returns**, **Heatmap** and **Correlation** above it. Sort the quotes with **List order**, **Top gainers**, **Top losers** or **Strongest**, or the returns by choosing a column's heading. **Export CSV** downloads the list. Press **j** and **k** to open the next and previous instrument.
 5. **Open an instrument** by choosing its row. Under the chart:
     - Pick a range from **1D** to **MAX** (1D, 5D, 1M, 6M, YTD, 1Y, 2Y, 3Y, 5Y; or press **1** to **9**, and **0** for MAX); press **c** for candles.
-    - Switch **Candles**, **Log scale**, the indicators, **Signals** (with their track record under the chart), **Dividends** and the **History** table on and off.
+    - Switch studies on and off, grouped as **Chart** (**Candles**, **Log scale**, **Signals** with their track record, **Dividends**, the **History** and **Seasonality** tables), **Trend**, **Momentum**, **Volatility**, and **Volume & money flow**.
     - Add up to three comparisons under **Compare with**, from the indices and the list's instruments; **×** on one takes it off. Type while the list is open to filter it, use ↑ and ↓ to move, Enter to choose and Escape to close.
     - Hover over the chart, or drag sideways on a phone, to read each bar's values. With a mouse, drag across the chart to measure the move between two points.
     - Under **Your notes**, type a note (it saves as you go), or enter a price and choose **Mark price** to draw it on the chart.

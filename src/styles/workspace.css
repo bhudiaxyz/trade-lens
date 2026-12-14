@@ -391,6 +391,39 @@
 }
 
 /* Index quotes across the top of the workspace, each with whether its market is open. */
+/* The strip and its chevrons: they sit over its ends, on the strip's own colour so the quotes slide under them. */
+.ticker-bar {
+    position: relative;
+}
+
+.ticker-bar .scroll {
+    position: absolute;
+    top: 0;
+    bottom: 1px; /* clear of the strip's bottom rule */
+    z-index: 1;
+    padding: 0 0.6rem;
+    font-size: var(--text-lg);
+    line-height: 1;
+    color: var(--text);
+    background: var(--deck);
+    border: 0;
+    border-radius: 0;
+}
+
+.ticker-bar .scroll[hidden] {
+    display: none;
+}
+
+.ticker-bar .scroll.left {
+    left: 0;
+    box-shadow: 0.5rem 0 0.75rem -0.25rem var(--deck);
+}
+
+.ticker-bar .scroll.right {
+    right: 0;
+    box-shadow: -0.5rem 0 0.75rem -0.25rem var(--deck);
+}
+
 .ticker {
     position: relative; /* holds its .visually-hidden text, which would otherwise widen the page */
     display: flex;

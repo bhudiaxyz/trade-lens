@@ -4,24 +4,24 @@
 // the range and c toggles candles. Data comes from the market function (src/data/market.ts); fields a source doesn't
 // have are left out.
 
-import type { Client } from "../data/supabase";
-import { listIndices, type InstrumentSummary, type Watchlist } from "../data/watchlists";
-import { getDetail, getQuotes, QUOTE_TTL_MS, type DetailResponse, type Range } from "../data/market";
-import { atr } from "../analysis/indicators";
-import { AHEAD_BARS, type Month, seasonality, trackRecord } from "../analysis/performance";
-import { INDICATORS, PANE_STUDIES, RANGE_LABELS, STUDY_LABELS } from "./chart-options";
-import { studyPane } from "./charts/panes";
-import { COMPARE_CLASSES, priceChart } from "./charts/price";
-import { linkHover, points, seriesSignals } from "./charts/shared";
-import { moveBadge } from "./charts/sparkline";
-import { button, el, errorText, statusLine, toggles, typing } from "./dom";
-import { choiceMenu } from "./choice-menu";
-import { change, currencyLabel, direction, marketTime, percent, price, venue } from "./format";
-import { historyTable, rangeBars, seasonTable, statsGrid, summaryCard, trackTable } from "./instrument-tables";
-import { notesCard } from "./instrument-notes";
-import { benchmarkIn, savedCompare, savedRange, savedStudies, STUDIES_CHANGED } from "./preferences";
-import { DAILY_RANGE } from "./quote-rows";
-import { setTitle } from "./url";
+import type { Client } from "../../data/supabase";
+import { listIndices, type InstrumentSummary, type Watchlist } from "../../data/watchlists";
+import { getDetail, getQuotes, QUOTE_TTL_MS, type DetailResponse, type Range } from "../../data/market";
+import { atr } from "../../analysis/indicators";
+import { AHEAD_BARS, type Month, seasonality, trackRecord } from "../../analysis/performance";
+import { INDICATORS, PANE_STUDIES, RANGE_LABELS, type Study, STUDY_GROUPS } from "../chart-options";
+import { studyPane } from "../charts/panes";
+import { COMPARE_CLASSES, priceChart } from "../charts/price";
+import { linkHover, points, seriesSignals } from "../charts/shared";
+import { moveBadge } from "../charts/sparkline";
+import { button, el, errorText, statusLine, toggles, typing } from "../dom";
+import { choiceMenu } from "../choice-menu";
+import { change, currencyLabel, direction, marketTime, percent, price, venue } from "../format";
+import { historyTable, rangeBars, seasonTable, statsGrid, summaryCard, trackTable } from "./tables";
+import { notesCard } from "./notes";
+import { benchmarkIn, savedCompare, savedRange, savedStudies, STUDIES_CHANGED } from "../preferences";
+import { DAILY_RANGE } from "../quote-rows";
+import { setTitle } from "../url";
 
 const STOP_ATR = 2; // a stop this many average true ranges under the price, a common volatility stop
 
@@ -41,7 +41,7 @@ export function renderInstrument(
     let shown: Range = range; // the range `last` covers
     let compare: InstrumentSummary[] = []; // in COMPARE_CLASSES order
     const benches = new Map<number, { detail: DetailResponse; range: Range }>(); // drawn only while they match `shown`
-    let marked: number[] = []; // the user's prices (instrument-notes.ts)
+    let marked: number[] = []; // the user's prices (notes.ts)
     let risk: [string, string][] = [];
     let season: Month[] | null = null; // fetched the first time Seasonality is on
     let seasonAsked = false;
@@ -73,16 +73,25 @@ export function renderInstrument(
             void load();
         }
     );
-    const studyToggles = toggles(
-        "Chart studies",
-        STUDY_LABELS,
-        (s) => studies.has(s),
-        (s) => {
-            if (!studies.delete(s)) studies.add(s);
-            redraw();
-        }
-    );
-    studyToggles.group.classList.add("studies", "small");
+    // A labelled row of toggles per group of studies (chart-options.ts), each with its full name as a tooltip.
+    const studyGroups = STUDY_GROUPS.map(({ title, studies: items }) => {
+        const row = toggles(
+            title,
+            items.map((i): [Study, string] => [i.study, i.label]),
+            (s) => studies.has(s),
+            (s) => {
+                if (!studies.delete(s)) studies.add(s);
+                redraw();
+            }
+        );
+        row.group.classList.add("small");
+        items.forEach((item, i) => row.group.children[i].setAttribute("title", item.name));
+        return {
+            ...row,
+            element: el("div", { class: "study-group" }, el("span", { class: "label" }, title), row.group),
+        };
+    });
+    const studyToggles = { sync: () => studyGroups.forEach((g) => g.sync()) };
 
     // Compare with the catalogue's indices or the list's other instruments, up to three. Opens with the Settings
     // default; choices here are for this view only, like the range and study toggles.
@@ -170,7 +179,14 @@ export function renderInstrument(
     panel.replaceChildren(
         head,
         quoteBox,
-        el("div", { class: "chart-card" }, chartBox, ranges.group, studyToggles.group, compareRow),
+        el(
+            "div",
+            { class: "chart-card" },
+            chartBox,
+            ranges.group,
+            el("div", { class: "studies" }, ...studyGroups.map((g) => g.element)),
+            compareRow
+        ),
         summaryBox,
         trackBox,
         seasonBox,

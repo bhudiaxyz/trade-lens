@@ -12,9 +12,30 @@ export const PERIODS = {
     atr: 14,
     smaLong: 200, // the long-term trend: a list's breadth, the panel's summary, the 1Y chart
     breakout: 20, // a close beyond the highest or lowest of this many bars before
+    adx: 14,
+    supertrend: { n: 10, k: 3 }, // ATR bars, ATR multiple
+    sar: { step: 0.02, max: 0.2 }, // the acceleration factor's step and cap
+    stochastic: { n: 14, d: 3 },
+    roc: 12,
+    williams: 14,
+    cci: 20,
+    keltner: { n: 20, atr: 10, k: 2 }, // EMA bars, ATR bars, ATR multiple
+    donchian: 20,
+    mfi: 14,
+    cmf: 20,
 } as const;
 
 export const RSI_BANDS = [30, 70] as const; // oversold, overbought
+
+export const STOCHASTIC_BANDS = [20, 80] as const; // oversold, overbought, for the stochastic and MFI
+
+export const WILLIAMS_BANDS = [-80, -20] as const;
+
+export const CCI_BANDS = [-100, 100] as const;
+
+export const ADX_TREND = 25; // ADX above this is usually read as a trending market
+
+const CCI_SCALE = 0.015; // Lambert's constant, so most values fall within ±100
 
 export const DAY_S = 86_400; // seconds in a day
 
@@ -32,6 +53,52 @@ export type Line = (number | null)[];
 
 function stdev(values: number[], mean: number, divisor = values.length): number {
     return Math.sqrt(values.reduce((a, v) => a + (v - mean) ** 2, 0) / divisor);
+}
+
+// The highest high and lowest low of the n bars up to and including each, null until there are n.
+function rangeOf(highs: number[], lows: number[], n: number): { hi: Line; lo: Line } {
+    const at = (a: number[], i: number, f: (...v: number[]) => number) =>
+        i < n - 1 ? null : f(...a.slice(i - n + 1, i + 1));
+    return { hi: highs.map((_, i) => at(highs, i, Math.max)), lo: lows.map((_, i) => at(lows, i, Math.min)) };
+}
+
+// Exponential smoothing with weight `k` on each new value, seeded with the first n values' simple average; nulls (another
+// indicator's warm-up) are skipped. An EMA weights by 2 / (n + 1), Wilder's average by 1 / n.
+function smooth(values: Line, n: number, k: number): Line {
+    let prev: number | null = null;
+    let seen = 0;
+    let seed = 0;
+    return values.map((v) => {
+        if (v == null) return null;
+        if (prev == null) {
+            seed += v;
+            if (++seen < n) return null;
+            prev = seed / n;
+            return prev;
+        }
+        prev = v * k + prev * (1 - k);
+        return prev;
+    });
+}
+
+// Wilder's average, as RSI, ATR and ADX use it: (prev × (n - 1) + v) / n.
+const wilder = (values: Line, n: number): Line => smooth(values, n, 1 / n);
+
+// Each bar's true range: high to low, stretched to the close before when it gapped.
+function trueRange(highs: number[], lows: number[], closes: number[]): number[] {
+    return closes.map((_, i) =>
+        i === 0 ? highs[0] - lows[0] : Math.max(highs[i], closes[i - 1]) - Math.min(lows[i], closes[i - 1])
+    );
+}
+
+// Each bar's typical price, (high + low + close) / 3.
+function typical(highs: number[], lows: number[], closes: number[]): number[] {
+    return closes.map((c, i) => (highs[i] + lows[i] + c) / 3);
+}
+
+// Each bar's money flow multiplier: where the close sits in the bar's range, from -1 at the low to 1 at the high.
+function flowMultiplier(h: number, l: number, c: number): number {
+    return h > l ? (c - l - (h - c)) / (h - l) : 0;
 }
 
 // Whether bars are shorter than a day: by their average spacing, so a gap (a weekend, a holiday) doesn't decide it.
@@ -60,41 +127,16 @@ export function sma(closes: number[], n: number): Line {
 
 // Seeded with the first n-bar simple average; nulls in `values` (another indicator's warm-up) are skipped.
 export function ema(values: Line, n: number): Line {
-    const k = 2 / (n + 1);
-    let prev: number | null = null;
-    let seen = 0;
-    let seed = 0;
-    return values.map((v) => {
-        if (v == null) return null;
-        if (prev == null) {
-            seed += v;
-            if (++seen < n) return null;
-            prev = seed / n;
-            return prev;
-        }
-        prev = v * k + prev * (1 - k);
-        return prev;
-    });
+    return smooth(values, n, 2 / (n + 1));
 }
 
-// Wilder's RSI, 0 to 100.
+// Wilder's RSI, 0 to 100: the average gain over the average gain and loss.
 export function rsi(closes: number[], n: number = PERIODS.rsi): Line {
-    let gain = 0;
-    let loss = 0;
-    return closes.map((c, i) => {
-        if (i === 0) return null;
-        const d = c - closes[i - 1];
-        const g = Math.max(d, 0);
-        const l = Math.max(-d, 0);
-        if (i <= n) {
-            gain += g / n;
-            loss += l / n;
-            if (i < n) return null;
-        } else {
-            gain = (gain * (n - 1) + g) / n;
-            loss = (loss * (n - 1) + l) / n;
-        }
-        return loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);
+    const move = (sign: 1 | -1) => closes.map((c, i) => (i === 0 ? null : Math.max(sign * (c - closes[i - 1]), 0)));
+    const [gain, loss] = [wilder(move(1), n), wilder(move(-1), n)];
+    return gain.map((g, i) => {
+        const l = loss[i];
+        return g == null || l == null ? null : l === 0 ? 100 : 100 - 100 / (1 + g / l);
     });
 }
 
@@ -161,17 +203,7 @@ export function rebase(
 
 // Wilder's average true range: the n-bar average of each bar's whole range, counting a gap from the close before.
 export function atr(highs: number[], lows: number[], closes: number[], n: number = PERIODS.atr): Line {
-    let avg = 0;
-    return closes.map((_, i) => {
-        const range =
-            i === 0 ? highs[0] - lows[0] : Math.max(highs[i], closes[i - 1]) - Math.min(lows[i], closes[i - 1]);
-        if (i < n) {
-            avg += range / n;
-            return i === n - 1 ? avg : null;
-        }
-        avg = (avg * (n - 1) + range) / n;
-        return avg;
-    });
+    return wilder(trueRange(highs, lows, closes), n);
 }
 
 // Support and resistance: prices where swing highs and lows cluster (within LEVEL_BAND of the cluster's average), at
@@ -210,10 +242,11 @@ export function drawdown(closes: number[]): Line {
 // The volume-weighted average price so far, from each bar's typical price ((high + low + close) / 3); for one day's
 // intraday bars, where it's the usual reference. null until there's been volume.
 export function vwap(highs: number[], lows: number[], closes: number[], volumes: number[]): Line {
+    const tp = typical(highs, lows, closes);
     let pv = 0;
     let vol = 0;
-    return closes.map((c, i) => {
-        pv += ((highs[i] + lows[i] + c) / 3) * volumes[i];
+    return tp.map((t, i) => {
+        pv += t * volumes[i];
         vol += volumes[i];
         return vol > 0 ? pv / vol : null;
     });
@@ -221,5 +254,204 @@ export function vwap(highs: number[], lows: number[], closes: number[], volumes:
 
 // The highest (`dir` 1) or lowest (-1) close of the n bars before each, null until there are n.
 export function priorExtreme(closes: number[], n: number, dir: 1 | -1): Line {
-    return closes.map((_, i) => (i < n ? null : (dir > 0 ? Math.max : Math.min)(...closes.slice(i - n, i))));
+    const { hi, lo } = rangeOf(closes, closes, n);
+    const upTo = dir > 0 ? hi : lo;
+    return closes.map((_, i) => (i < n ? null : upTo[i - 1]));
+}
+
+// Welles Wilder's directional movement: +DI and -DI (how much of the true range was up or down moves) and ADX, the
+// smoothed spread between them: how strong the trend is, whichever way.
+export function adx(
+    highs: number[],
+    lows: number[],
+    closes: number[],
+    n: number = PERIODS.adx
+): { adx: Line; plus: Line; minus: Line } {
+    // Each bar's up move and down move; only the larger counts, and only if it's a move beyond the bar before.
+    const up = highs.map((h, i) => (i === 0 ? 0 : h - highs[i - 1]));
+    const down = lows.map((l, i) => (i === 0 ? 0 : lows[i - 1] - l));
+    const from1 = (v: number[]): Line => v.map((x, i) => (i === 0 ? null : x)); // the first bar has no move
+    const tr = wilder(from1(trueRange(highs, lows, closes)), n);
+    const plusDm = wilder(from1(up.map((u, i) => (u > down[i] && u > 0 ? u : 0))), n);
+    const minusDm = wilder(from1(down.map((d, i) => (d > up[i] && d > 0 ? d : 0))), n);
+    const di = (dm: Line) => tr.map((t, i) => (t == null || !t ? null : (100 * (dm[i] as number)) / t));
+    const [plus, minus] = [di(plusDm), di(minusDm)];
+    const dx = plus.map((p, i) => {
+        const m = minus[i];
+        return p == null || m == null ? null : p + m ? (100 * Math.abs(p - m)) / (p + m) : 0;
+    });
+    const line = wilder(dx, n);
+    return { adx: line, plus, minus };
+}
+
+// Supertrend: a line k ATRs below the bar's midpoint in an uptrend (above it in a downtrend) that only moves with
+// the trend, and flips side when a close crosses it. `dir` is 1 up, -1 down.
+export function supertrend(
+    highs: number[],
+    lows: number[],
+    closes: number[],
+    { n, k }: { n: number; k: number } = PERIODS.supertrend
+): { line: Line; dir: (1 | -1 | null)[] } {
+    const a = atr(highs, lows, closes, n);
+    const line: Line = [];
+    const dir: (1 | -1 | null)[] = [];
+    let [upper, lower, trend] = [0, 0, 1 as 1 | -1];
+    closes.forEach((c, i) => {
+        const r = a[i];
+        if (r == null) return void (line.push(null), dir.push(null));
+        const mid = (highs[i] + lows[i]) / 2;
+        const [u, l] = [mid + k * r, mid - k * r];
+        const first = line.length === 0 || line[i - 1] == null;
+        upper = first || u < upper || closes[i - 1] > upper ? u : upper;
+        lower = first || l > lower || closes[i - 1] < lower ? l : lower;
+        if (!first) trend = trend === 1 ? (c < lower ? -1 : 1) : c > upper ? 1 : -1;
+        line.push(trend === 1 ? lower : upper);
+        dir.push(trend);
+    });
+    return { line, dir };
+}
+
+// Wilder's parabolic SAR: a stop that trails the price, speeding up (by `step`, to `max`) each time the trend makes
+// a new extreme, and flipping to the other side when the price reaches it.
+export function parabolicSar(
+    highs: number[],
+    lows: number[],
+    { step, max }: { step: number; max: number } = PERIODS.sar
+): Line {
+    if (highs.length < 2) return highs.map(() => null);
+    let up = highs[1] >= highs[0];
+    let sar = up ? lows[0] : highs[0];
+    let ep = up ? highs[1] : lows[1];
+    let af = step;
+    const out: Line = [null, sar];
+    for (let i = 2; i < highs.length; i++) {
+        sar = sar + af * (ep - sar);
+        // It may not move inside the two bars before.
+        sar = up ? Math.min(sar, lows[i - 1], lows[i - 2]) : Math.max(sar, highs[i - 1], highs[i - 2]);
+        if (up ? lows[i] < sar : highs[i] > sar) {
+            [up, sar, ep, af] = [!up, ep, up ? lows[i] : highs[i], step];
+        } else if (up ? highs[i] > ep : lows[i] < ep) {
+            ep = up ? highs[i] : lows[i];
+            af = Math.min(max, af + step);
+        }
+        out.push(sar);
+    }
+    return out;
+}
+
+// The stochastic oscillator: where the close sits in the n-bar range, 0 to 100 (%K), and its d-bar average (%D).
+export function stochastic(
+    highs: number[],
+    lows: number[],
+    closes: number[],
+    { n, d }: { n: number; d: number } = PERIODS.stochastic
+): { k: Line; d: Line } {
+    const { hi, lo } = rangeOf(highs, lows, n);
+    const k = closes.map((c, i) => {
+        const [h, l] = [hi[i], lo[i]];
+        return h == null || l == null ? null : h > l ? ((c - l) / (h - l)) * 100 : 50;
+    });
+    const start = k.findIndex((v) => v != null);
+    const avg = start < 0 ? [] : sma(k.slice(start) as number[], d);
+    return { k, d: k.map((_, i) => (start < 0 || i < start ? null : avg[i - start])) };
+}
+
+// Rate of change: the percent move over the last n bars.
+export function roc(closes: number[], n: number = PERIODS.roc): Line {
+    return closes.map((c, i) => (i < n || !closes[i - n] ? null : (c / closes[i - n] - 1) * 100));
+}
+
+// Williams %R: where the close sits below the n-bar high, 0 at the high to -100 at the low.
+export function williamsR(highs: number[], lows: number[], closes: number[], n: number = PERIODS.williams): Line {
+    const { hi, lo } = rangeOf(highs, lows, n);
+    return closes.map((c, i) => {
+        const [h, l] = [hi[i], lo[i]];
+        return h == null || l == null ? null : h > l ? ((h - c) / (h - l)) * -100 : -50;
+    });
+}
+
+// The commodity channel index: the typical price's distance from its n-bar average, over CCI_SCALE times its mean
+// absolute deviation.
+export function cci(highs: number[], lows: number[], closes: number[], n: number = PERIODS.cci): Line {
+    const tp = typical(highs, lows, closes);
+    const avg = sma(tp, n);
+    return tp.map((v, i) => {
+        const m = avg[i];
+        if (m == null) return null;
+        const dev = tp.slice(i - n + 1, i + 1).reduce((a, t) => a + Math.abs(t - m), 0) / n;
+        return dev ? (v - m) / (CCI_SCALE * dev) : 0;
+    });
+}
+
+// Keltner channels: an EMA of closes with bands k ATRs either side.
+export function keltner(
+    highs: number[],
+    lows: number[],
+    closes: number[],
+    { n, atr: atrN, k }: { n: number; atr: number; k: number } = PERIODS.keltner
+): { mid: Line; upper: Line; lower: Line } {
+    const mid = ema(closes, n);
+    const a = atr(highs, lows, closes, atrN);
+    const side = (s: 1 | -1) => mid.map((m, i) => (m == null || a[i] == null ? null : m + s * k * (a[i] as number)));
+    return { mid, upper: side(1), lower: side(-1) };
+}
+
+// Donchian channels: the highest high and lowest low of the last n bars.
+export function donchian(highs: number[], lows: number[], n: number = PERIODS.donchian): { upper: Line; lower: Line } {
+    const { hi, lo } = rangeOf(highs, lows, n);
+    return { upper: hi, lower: lo };
+}
+
+// On-balance volume: a running total that adds a bar's volume when it closed up and takes it off when it closed down.
+export function obv(closes: number[], volumes: number[]): Line {
+    let total = 0;
+    return closes.map((c, i) => {
+        if (i > 0) total += c > closes[i - 1] ? volumes[i] : c < closes[i - 1] ? -volumes[i] : 0;
+        return total;
+    });
+}
+
+// The money flow index: RSI's sum of up and down moves, weighted by volume on the typical price, 0 to 100.
+export function mfi(
+    highs: number[],
+    lows: number[],
+    closes: number[],
+    volumes: number[],
+    n: number = PERIODS.mfi
+): Line {
+    const tp = typical(highs, lows, closes);
+    return tp.map((_, i) => {
+        if (i < n) return null;
+        let [pos, neg] = [0, 0];
+        for (let j = i - n + 1; j <= i; j++) {
+            const flow = tp[j] * volumes[j];
+            if (tp[j] > tp[j - 1]) pos += flow;
+            else if (tp[j] < tp[j - 1]) neg += flow;
+        }
+        return neg === 0 ? (pos === 0 ? 50 : 100) : 100 - 100 / (1 + pos / neg);
+    });
+}
+
+// Chaikin money flow: the n-bar sum of volume weighted by where each close sits in its range, over the volume; -1
+// (every close at the low) to 1 (every close at the high).
+export function cmf(
+    highs: number[],
+    lows: number[],
+    closes: number[],
+    volumes: number[],
+    n: number = PERIODS.cmf
+): Line {
+    const flow = closes.map((c, i) => flowMultiplier(highs[i], lows[i], c) * volumes[i]);
+    return closes.map((_, i) => {
+        if (i < n - 1) return null;
+        let [f, v] = [0, 0];
+        for (let j = i - n + 1; j <= i; j++) [f, v] = [f + flow[j], v + volumes[j]];
+        return v ? f / v : null;
+    });
+}
+
+// The accumulation/distribution line: a running total of each bar's volume weighted the same way as Chaikin's.
+export function accumulation(highs: number[], lows: number[], closes: number[], volumes: number[]): Line {
+    let total = 0;
+    return closes.map((c, i) => (total += flowMultiplier(highs[i], lows[i], c) * volumes[i]));
 }
