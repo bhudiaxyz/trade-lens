@@ -1,15 +1,31 @@
-// Settings > Charts: the defaults a price chart opens with (range, style and indicators, comparisons); switching them
-// on a chart doesn't change these. The indicators are a page per group (common/chart-options.ts), or found by name on
+// Settings > Charts: the defaults a price chart opens with (range, style and indicators, comparisons, the technical
+// summary's open sections); switching them on a chart doesn't change these. The indicators are a page per group (common/chart-options.ts), or found by name on
 // a search page.
 
 import type { Range } from "../data/market";
 import type { Client } from "../data/supabase";
 import { type InstrumentSummary, listIndices } from "../data/watchlists";
-import { INDICATOR_GROUPS, INDICATORS, RANGE_LABELS, type Study, type StudyInfo } from "../common/chart-options";
+import {
+    INDICATOR_GROUPS,
+    INDICATORS,
+    RANGE_LABELS,
+    type Study,
+    type StudyInfo,
+    SUMMARY_GROUPS,
+} from "../common/chart-options";
 import { comparePicker } from "../common/compare-picker";
 import { menuItem, type Page, page, searchPage } from "../common/dialog";
 import { el } from "../common/dom";
-import { saveCompares, savedCompares, savedRange, savedStudies, saveRange, saveStudies } from "../common/preferences";
+import {
+    saveCompares,
+    savedCompares,
+    savedRange,
+    savedStudies,
+    savedSummaryOpen,
+    saveRange,
+    saveStudies,
+    saveSummaryOpen,
+} from "../common/preferences";
 import { choice, type Nav, type Section } from "./shared";
 
 export function chartsSection(db: Client, nav: Nav): Section {
@@ -96,6 +112,15 @@ export function chartsSection(db: Client, nav: Nav): Section {
     let indices: InstrumentSummary[] = []; // read the first time Settings opens
     const defaults = () => savedCompares().flatMap((id) => indices.find((i) => i.id === id) ?? []);
 
+    // Which of the technical summary's groups start open; the summary itself is open with any of them.
+    const summaryTiles = SUMMARY_GROUPS.map((title) => {
+        const c = choice("checkbox", "summary-open", title, title, savedSummaryOpen().has(title));
+        c.input.addEventListener("change", () =>
+            saveSummaryOpen(new Set(summaryTiles.filter((t) => t.c.input.checked).map((t) => t.title)))
+        );
+        return { title, c };
+    });
+
     const chartsPage: Page = page(
         "settings-charts",
         "Charts",
@@ -130,6 +155,17 @@ export function chartsSection(db: Client, nav: Nav): Section {
                 { class: "hint" },
                 "Up to three indices a price chart opens compared with. The first is also the benchmark for relative strength, beta and the leaders screen."
             )
+        ),
+        el(
+            "fieldset",
+            { class: "field" },
+            el("legend", { class: "label" }, "Technical summary"),
+            el("div", { class: "choices studies" }, ...summaryTiles.map((t) => t.c.tile)),
+            el(
+                "p",
+                { class: "hint" },
+                "Which groups of the technical summary under a chart start open; with none, the summary starts folded. Folding one on a chart lasts until it closes."
+            )
         )
     );
 
@@ -146,6 +182,8 @@ export function chartsSection(db: Client, nav: Nav): Section {
 
     // The catalogue's indices, read once, for the comparisons.
     async function refresh(): Promise<void> {
+        const open = savedSummaryOpen(); // the account's, once signed in
+        for (const { title, c } of summaryTiles) c.input.checked = open.has(title);
         if (!indices.length) indices = await listIndices(db).catch(() => []);
         compare.set(indices, defaults());
         summarise();

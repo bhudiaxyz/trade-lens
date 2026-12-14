@@ -1,5 +1,5 @@
 // The user's preferences, which the Settings dialog (settings/) changes: theme, time zone, date format, and the
-// default chart range, indicators and comparisons. The rest of the app reads them here. They're
+// default chart range, indicators and comparisons, and which parts of the technical summary start open. The rest of the app reads them here. They're
 // kept in localStorage on this device and, while signed in, in the user's account too (data/user-preferences.ts),
 // so they follow the user to other devices.
 
@@ -7,7 +7,15 @@ import type { Range } from "../data/market";
 import type { Client } from "../data/supabase";
 import type { InstrumentSummary } from "../data/watchlists";
 import { loadPreferences, savePreference } from "../data/user-preferences";
-import { COMPARE_CLASSES, INDICATORS, RANGE_LABELS, type Study } from "./chart-options";
+import {
+    COMPARE_CLASSES,
+    INDICATORS,
+    RANGE_LABELS,
+    type Study,
+    SUMMARY_GROUPS,
+    SUMMARY_TITLE,
+    type SummaryGroup,
+} from "./chart-options";
 import { DATE_FORMATS, type DateFormat, setDateFormat } from "./format";
 
 // Preference names, as the account stores them; localStorage keys are these with this prefix.
@@ -25,13 +33,17 @@ const STUDIES = "chart-studies";
 
 const COMPARE = "chart-compare"; // catalogue instrument ids, comma-separated (one, from before there could be more)
 
-const SYNCED = [THEME, TIME_ZONE, DATE_FORMAT, RANGE, STUDIES, COMPARE];
+const SUMMARY_OPEN = "summary-open"; // the technical summary's groups that start open, by title, comma-separated
+
+const SYNCED = [THEME, TIME_ZONE, DATE_FORMAT, RANGE, STUDIES, COMPARE, SUMMARY_OPEN];
 
 const DEFAULT_TIME_ZONE = "UTC";
 
 const DEFAULT_RANGE: Range = "1y";
 
 const DEFAULT_STUDIES: readonly Study[] = ["volume"];
+
+const DEFAULT_SUMMARY_OPEN: readonly SummaryGroup[] = [SUMMARY_GROUPS[0]];
 
 const FALLBACK_BENCHMARK = "SPX"; // the benchmark when Settings has no default comparison
 
@@ -43,6 +55,9 @@ export const STUDIES_CHANGED = "trade-lens:studies-changed";
 export const RANGE_CHANGED = "trade-lens:range-changed";
 
 export const COMPARE_CHANGED = "trade-lens:compare-changed";
+
+// Fired on window when the technical summary's open sections change, so an open panel's summary follows.
+export const SUMMARY_CHANGED = "trade-lens:summary-changed";
 
 // Fired on window when the time zone or date format changes, so an open panel's dates and times follow.
 export const LOCALE_CHANGED = "trade-lens:locale-changed";
@@ -189,6 +204,20 @@ export function benchmarkIn(indices: InstrumentSummary[]): InstrumentSummary | n
 export function saveCompares(ids: readonly number[]): void {
     save(COMPARE, ids.join(","));
     dispatchEvent(new Event(COMPARE_CHANGED));
+}
+
+// The technical summary's sections that start open: the groups Settings > Charts picks and, with any of them, the
+// summary itself (folded with none). Folding one on a chart lasts while it's open.
+export function savedSummaryOpen(): Set<string> {
+    const stored = load(SUMMARY_OPEN);
+    const picked = stored == null ? DEFAULT_SUMMARY_OPEN : stored.split(",");
+    const groups = SUMMARY_GROUPS.filter((g) => picked.includes(g));
+    return new Set(groups.length ? [SUMMARY_TITLE, ...groups] : []);
+}
+
+export function saveSummaryOpen(open: ReadonlySet<SummaryGroup>): void {
+    save(SUMMARY_OPEN, [...open].join(","));
+    dispatchEvent(new Event(SUMMARY_CHANGED));
 }
 
 setDateFormat(savedDateFormat()); // this device's, until sign-in brings the account's

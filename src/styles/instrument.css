@@ -445,14 +445,42 @@
     border-top: 1px solid var(--rule);
 }
 
-/* The studies: a compact row per group, its name in a column on the left, or above its chips where the card is
-   narrow. */
+/* The studies fold under a small title that lists what's on (one line, cut short with an ellipsis). */
+.chart-card > .fold {
+    border-top: 1px solid var(--rule);
+}
+
+.chart-card > .fold > summary {
+    display: flex;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.45rem 0.75rem;
+    font-size: var(--text-sm);
+    white-space: nowrap;
+}
+
+/* Flex drops the native marker, so the fold draws its own. */
+.chart-card > .fold > summary::before {
+    content: "▸";
+}
+
+.chart-card > .fold[open] > summary::before {
+    content: "▾";
+}
+
+.chart-card > .fold > summary .on {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--muted);
+    font-weight: 400;
+}
+
+/* The studies: a compact row per group, its name in a column on the left, narrower where the card is. */
 .chart-card .studies {
     container-type: inline-size;
     display: grid;
     gap: 0.2rem;
-    padding: 0.45rem 0.75rem 0.55rem;
-    border-top: 1px solid var(--rule);
+    padding: 0 0.75rem 0.55rem;
 }
 
 .study-group {
@@ -479,12 +507,16 @@
 
 @container (max-width: 30rem) {
     .study-group {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 0.05rem;
+        grid-template-columns: 4.5rem minmax(0, 1fr);
+        gap: 0.35rem;
     }
 
-    .study-group + .study-group {
-        margin-top: 0.2rem;
+    .chart-card .study-group .toggles {
+        gap: 0;
+    }
+
+    .chart-card .study-group .toggles button {
+        padding: 0.15rem 0.4rem;
     }
 }
 

@@ -40,14 +40,11 @@ import type { DetailResponse, Quote } from "../data/market";
 import type { Point } from "../charts/shared";
 import { el, fold } from "../common/dom";
 import { strength } from "../lists/quote-rows";
+import { SUMMARY_TITLE, type SummaryGroup } from "../common/chart-options";
 import { change, chartDate, compact, date, direction, MONTHS, percent, ratio } from "../common/format";
 
 const SEASON_FULL = 0.05; // a month's average move that tints its cell fully
 const SEASON_TINT = 60; // that tint, in percent of the direction's colour
-
-const SUMMARY_TITLE = "Technical summary";
-
-const openGroups = new Set([SUMMARY_TITLE, "Performance"]); // the summary and its groups open, kept as it's rebuilt
 
 type Money = (v: number | null | undefined) => string;
 
@@ -223,12 +220,13 @@ export function backtestTable(results: Backtest[], hold: number): HTMLElement {
 
 // Where the instrument stands, from its daily bars, in groups named as the chart's indicator menus: its performance
 // (returns, 52-week range, risk and, with a benchmark, relative strength, beta and correlation), trend, momentum,
-// volatility, and volume and money flow. Each group folds; which are open lasts while the page does.
+// volatility, and volume. It and each group fold, open while their title is in `open`, which folding updates.
 export function summaryCard(
     daily: Point[],
     q: Quote,
     bench: { symbol: string; pts: Point[] } | null,
-    found: Signal[]
+    found: Signal[],
+    open: Set<string>
 ): HTMLElement {
     const [times, closes, highs, lows, volumes] = (["t", "c", "h", "l", "v"] as const).map((k) =>
         daily.map((p) => p[k])
@@ -236,8 +234,8 @@ export function summaryCard(
     const last = closes[closes.length - 1];
     const zone = (v: number, [low, high]: readonly [number, number]) =>
         v >= high ? "overbought" : v <= low ? "oversold" : "neutral";
-    const groups: [string, Row[]][] = [];
-    const group = (title: string) => {
+    const groups: [SummaryGroup, Row[]][] = [];
+    const group = (title: SummaryGroup) => {
         const rows: Row[] = [];
         groups.push([title, rows]);
         return rows;
@@ -324,7 +322,7 @@ export function summaryCard(
 
     // Indices often come without volume; these rows need it.
     if (volumes.some((v) => v > 0)) {
-        const flow = group("Volume & money flow");
+        const flow = group("Volume");
         const prior = volumes.slice(-PERIODS.volatility - 1, -1);
         const avg = prior.reduce((s, v) => s + v, 0) / prior.length;
         if (avg)
@@ -345,7 +343,7 @@ export function summaryCard(
 
     return fold(
         SUMMARY_TITLE,
-        openGroups,
+        open,
         el(
             "div",
             { class: "summary" },
@@ -354,7 +352,7 @@ export function summaryCard(
                 .map(([title, rows]) =>
                     fold(
                         title,
-                        openGroups,
+                        open,
                         el(
                             "dl",
                             {},

@@ -28,6 +28,8 @@ import {
     savedTimeZone,
     STUDIES_CHANGED,
     COMPARE_CHANGED,
+    savedSummaryOpen,
+    SUMMARY_CHANGED,
     LOCALE_CHANGED,
     RANGE_CHANGED,
 } from "../common/preferences";
@@ -35,6 +37,11 @@ import { DAILY_RANGE } from "../lists/quote-rows";
 import { setTitle } from "../url";
 
 const STOP_ATR = 2; // a stop this many average true ranges under the price, a common volatility stop
+
+const INDICATORS_TITLE = "Indicators";
+
+// The study toggles start folded on a phone (layout.css's 760px), open elsewhere; a choice holds for the session.
+const openFolds = new Set(matchMedia("(max-width: 760px)").matches ? [] : [INDICATORS_TITLE]);
 
 // Renders the panel into `panel` for an instrument opened from `list`; returns a function that releases what it
 // holds (call it when the panel closes or shows another instrument).
@@ -47,6 +54,7 @@ export function renderInstrument(
 ): () => void {
     let range: Range = savedRange();
     const studies = savedStudies();
+    let summaryOpen = savedSummaryOpen(); // folding the summary on this chart changes it, not the saved one
     let last: DetailResponse | null = null; // studies redraw from it without another request
     let request = 0; // ignores answers to superseded requests (fast range clicks)
     let shown: Range = range; // the range `last` covers
@@ -93,6 +101,7 @@ export function renderInstrument(
             (s) => studies.has(s),
             (s) => {
                 if (!studies.delete(s)) studies.add(s);
+                showOn();
                 redraw();
             }
         );
@@ -103,7 +112,25 @@ export function renderInstrument(
             element: el("div", { class: "study-group" }, el("span", { class: "label" }, title), row.group),
         };
     });
-    const studyToggles = { sync: () => studyGroups.forEach((g) => g.sync()) };
+    // Folded under a title that lists what's on, so a folded row still says what the chart shows.
+    const onText = el("span", { class: "on" });
+    const showOn = () => {
+        const on = STUDY_GROUPS.flatMap((g) => g.studies.filter((i) => studies.has(i.study)).map((i) => i.label));
+        onText.textContent = on.length ? on.join(", ") : "None on";
+    };
+    const studiesFold = fold(
+        INDICATORS_TITLE,
+        openFolds,
+        el("div", { class: "studies" }, ...studyGroups.map((g) => g.element))
+    );
+    studiesFold.firstElementChild?.append(onText);
+    showOn();
+    const studyToggles = {
+        sync: () => {
+            studyGroups.forEach((g) => g.sync());
+            showOn();
+        },
+    };
 
     // Compare with the catalogue's indices or the list's other instruments, up to three (comparePicker). Opens with
     // Settings' defaults; choices here are for this view only, like the range and study toggles.
@@ -173,6 +200,15 @@ export function renderInstrument(
         },
         { signal: lifetime.signal }
     );
+    // New open sections for the technical summary replace the ones folded on this chart.
+    addEventListener(
+        SUMMARY_CHANGED,
+        () => {
+            summaryOpen = savedSummaryOpen();
+            loadSummary();
+        },
+        { signal: lifetime.signal }
+    );
     // The time zone or date format changed: the quote line, the chart's readout and the tables follow.
     addEventListener(
         LOCALE_CHANGED,
@@ -190,14 +226,7 @@ export function renderInstrument(
     panel.replaceChildren(
         head,
         quoteBox,
-        el(
-            "div",
-            { class: "chart-card" },
-            chartBox,
-            ranges.group,
-            el("div", { class: "studies" }, ...studyGroups.map((g) => g.element)),
-            compareRow
-        ),
+        el("div", { class: "chart-card" }, chartBox, ranges.group, studiesFold, compareRow),
         summaryBox,
         trackBox,
         seasonBox,
@@ -279,7 +308,8 @@ export function renderInstrument(
                         pts,
                         d.quote,
                         bench && benchPts.length > 1 ? { symbol: bench.symbol, pts: benchPts } : null,
-                        seriesSignals(d.series, pts)
+                        seriesSignals(d.series, pts),
+                        summaryOpen
                     )
                 );
                 const a = atr(

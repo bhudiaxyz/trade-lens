@@ -1,11 +1,18 @@
 // What a price chart can show: its ranges, its comparisons, and its studies (indicators, marks and tables) in groups,
-// each with its label, full name and what it shows. Shared by the instrument panel, the charts, Settings and Help.
+// each with its label, full name and what it shows; and the technical summary's sections. Shared by the instrument
+// panel, the charts, Settings and Help.
 
 import type { Range } from "../data/market";
 
 // The comparisons' classes, in order (their line colours: components.css, instrument.css); a chart takes as many
 // comparisons as there are.
 export const COMPARE_CLASSES = ["compare", "compare-b", "compare-c"] as const;
+
+// The technical summary under the chart (instrument/tables.ts) and its groups, which fold; Settings picks which start
+// open. The groups after Performance are named as the indicator menus.
+export const SUMMARY_TITLE = "Technical summary";
+
+export const SUMMARY_GROUPS = ["Performance", "Trend", "Momentum", "Volatility", "Volume"] as const;
 
 export const RANGE_LABELS: readonly [Range, string][] = [
     ["1d", "1D"],
@@ -76,6 +83,8 @@ export type PaneStudy = Extract<
 export type StudyInfo = { study: Study; label: string; name: string; about: string };
 
 export type StudyGroup = { title: string; about: string; studies: readonly StudyInfo[] };
+
+export type SummaryGroup = (typeof SUMMARY_GROUPS)[number];
 
 // The studies in the groups the chart's toggles, Settings and Help show them in: the chart's style, marks and
 // tables, then the indicators by what they measure. Each has a short label for its toggle, its full name (the
@@ -268,7 +277,7 @@ export const STUDY_GROUPS: readonly StudyGroup[] = [
         ],
     },
     {
-        title: "Volume & money flow",
+        title: "Volume",
         about: "Whether volume backs the moves. Indices and currencies often have no volume.",
         studies: [
             {
