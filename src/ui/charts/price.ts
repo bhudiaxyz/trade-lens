@@ -1,34 +1,21 @@
-// The instrument panel's price chart: price as a line over a faded area (or as candles), on a linear or log scale,
-// price labels on the left, time labels underneath, and (for one day) the previous close dotted and labelled; volume
-// bars, moving averages, Supertrend, parabolic SAR, Bollinger Bands, Keltner and Donchian channels, support and
-// resistance, signal markers and dividend and split markers when those studies are on; the user's marked prices; and up to three comparisons, rebased to the first close, when the
-// price labels turn to percent from the start. Under a mouse, a tag on the price axis follows the pointer, and a drag
-// measures the move between two bars.
+// The instrument panel's price chart: price as a line over a faded area (or as candles, real or Heikin-Ashi), on a
+// linear or log scale, price labels on the left, time labels underneath, and (for one day) the previous close dotted
+// and labelled; volume bars, the overlays (overlays.ts), Bollinger Bands, support and resistance, pivot points,
+// signal markers and dividend and split markers when those studies are on; the user's marked prices; and up to three
+// comparisons, rebased to the first close, when the price labels turn to percent from the start. Under a mouse, a
+// tag on the price axis follows the pointer, and a drag measures the move between two bars (pointer.ts).
 
 import type { Range, Series } from "../../data/market";
-import {
-    barsPerYear,
-    bollinger,
-    DAY_S,
-    donchian,
-    ema,
-    isIntraday,
-    keltner,
-    type Line,
-    levels,
-    parabolicSar,
-    PERIODS,
-    rebase,
-    sma,
-    supertrend,
-    vwap,
-} from "../../analysis/indicators";
+import { bollinger, DAY_S, heikinAshi, levels, PERIODS, pivots, rebase } from "../../analysis/indicators";
 import { type Signal, signalLabel } from "../../analysis/signals";
-import { clamp, invLerp, lerp } from "../../core/math";
+import { invLerp, lerp } from "../../core/math";
 import type { Study } from "../common/chart-options";
 import { svg } from "../common/dom";
 import { type Direction, percent } from "../common/format";
+import { overlays } from "./overlays";
+import { pointerTools } from "./pointer";
 import {
+    barPaths,
     barWidth,
     empty,
     fade,
@@ -37,10 +24,10 @@ import {
     path,
     barDate,
     hoverReadout,
+    type Point,
     type Reading,
     points,
     RIGHT,
-    seriesSignals,
     logTicks,
     ticks,
     timeLabel,
@@ -60,81 +47,32 @@ const MARK_SIZE = 11;
 const LEVELS_SHOWN = 3; // support and resistance lines, the most touched
 const LABEL_GAP = 20; // a line's label is left off if it would overlap another's
 const EVENT_Y = 12; // dividend and split letters' height above the plot's bottom
-const SAR_R = 1.6; // a parabolic SAR dot's radius
-
-const DAILY_PER_YEAR = 200; // bars a year above which they're daily, so SMA 200 is the 200-day average
-const TAG_H = 18; // the price axis tag's height
 
 // The comparisons' classes, in order (instrument.css); a chart takes as many comparisons as there are.
 export const COMPARE_CLASSES = ["compare", "compare-b", "compare-c"] as const;
 
-// A study drawn over the price: its legend key and label, its lines (or dots), and `value` when the readout should
-// show one line's values rather than each line's (Supertrend, split by side into two).
-type Overlay = { cls: string; label: string; lines: { cls: string; line: Line; dots?: boolean }[]; value?: Line };
-
-// Mouse-only extras (touch keeps its drag for the hover readout): a tag on the price axis at the pointer's height,
-// with `tag`'s text (the price there and its gap to the latest close), and a drag across the plot that shades the
-// bars between and labels them with `measure`'s [direction, text]. A click without a drag clears the shading.
-function pointerTools(
-    root: SVGSVGElement,
-    o: {
-        n: number;
-        x: (i: number) => number;
-        plotB: number;
-        valueAt: (sy: number) => number;
-        tag: (v: number) => string;
-        measure: (a: number, b: number) => [Direction, string];
-    }
-): void {
-    const tagBox = svg("rect", { class: "y-tag", x: 0, width: LEFT - 2, height: TAG_H, rx: 3 });
-    const tagText = svg("text", { class: "y-tag-label", x: LEFT - 6, "text-anchor": "end" });
-    const tag = svg("g", { visibility: "hidden", "aria-hidden": "true" }, tagBox, tagText);
-    const band = svg("rect", { class: "measure", y: TOP, height: o.plotB - TOP });
-    const bandText = svg("text", { class: "measure-label", y: TOP + 14, "text-anchor": "middle" });
-    const shade = svg("g", { visibility: "hidden", "aria-hidden": "true" }, band, bandText);
-    root.append(shade, tag);
-    let from: number | null = null;
-
-    // The pointer in viewBox units; the viewBox keeps the aspect, so each axis scales alone.
-    const at = (e: PointerEvent) => {
-        const box = root.getBoundingClientRect();
-        return { sx: ((e.clientX - box.left) / box.width) * W, sy: ((e.clientY - box.top) / box.height) * H };
-    };
-    const bar = (sx: number) => clamp(Math.round(invLerp(LEFT, W - RIGHT, sx) * (o.n - 1)), 0, o.n - 1);
-
-    root.addEventListener("pointermove", (e) => {
-        if (e.pointerType !== "mouse") return;
-        const { sx, sy } = at(e);
-        if (sy < TOP || sy > o.plotB) tag.setAttribute("visibility", "hidden");
-        else {
-            tagBox.setAttribute("y", String(sy - TAG_H / 2));
-            tagText.setAttribute("y", String(sy + 4));
-            tagText.textContent = o.tag(o.valueAt(sy));
-            tag.setAttribute("visibility", "visible");
-        }
-        if (from == null || !(e.buttons & 1)) return;
-        const [a, b] = [Math.min(from, bar(sx)), Math.max(from, bar(sx))];
-        if (a === b) return shade.setAttribute("visibility", "hidden");
-        const [dir, text] = o.measure(a, b);
-        band.setAttribute("x", String(o.x(a)));
-        band.setAttribute("width", String(o.x(b) - o.x(a)));
-        bandText.setAttribute("x", String((o.x(a) + o.x(b)) / 2));
-        bandText.setAttribute("class", `measure-label ${dir}`);
-        bandText.textContent = text;
-        shade.setAttribute("visibility", "visible");
-    });
-    root.addEventListener("pointerdown", (e) => {
-        if (e.pointerType !== "mouse" || e.button !== 0) return;
-        from = bar(at(e).sx);
-        shade.setAttribute("visibility", "hidden");
-        root.setPointerCapture(e.pointerId);
-    });
-    root.addEventListener("pointerup", () => (from = null));
-    root.addEventListener("pointerleave", () => tag.setAttribute("visibility", "hidden"));
+// The pivot P, R1 and S1 as [class, price, label] lines, when `on`.
+function pivotLines(pts: Point[], on: boolean, label: (v: number) => string): [string, number, string][] {
+    const pv = on
+        ? pivots(
+              pts.map((p) => p.t),
+              pts.map((p) => p.h),
+              pts.map((p) => p.l),
+              pts.map((p) => p.c)
+          )
+        : null;
+    if (!pv) return [];
+    return [
+        ["pivot", pv.r1, `R1 ${label(pv.r1)}`],
+        ["pivot", pv.p, `P ${label(pv.p)}`],
+        ["pivot", pv.s1, `S1 ${label(pv.s1)}`],
+    ];
 }
 
+// `pts` are the series' points (points()); `marks` its signals, when Signals is on.
 export function priceChart(
     series: Series,
+    pts: Point[],
     opts: {
         range: Range;
         previousClose: number | null;
@@ -144,95 +82,29 @@ export function priceChart(
         studies: ReadonlySet<Study>;
         compare: { symbol: string; series: Series }[]; // at most COMPARE_CLASSES.length
         marked: readonly number[]; // the user's prices, drawn as lines
+        marks: readonly Signal[];
     }
 ): SVGSVGElement {
     const root = svg("svg", { class: `chart ${opts.dir}`, viewBox: `0 0 ${W} ${H}`, role: "img" });
-    const pts = points(series);
     if (pts.length < 2) return empty(root, H, "No prices for this period");
 
     const closes = pts.map((p) => p.c);
-    // Candles need opens, highs and lows; a function deployed before it sent them gets the line.
-    const candles = opts.studies.has("candles") && series.o != null;
-    // Lines over the price, each with a legend key (`cls`) and its values in the hover readout: SMA 20 and 50, with
-    // SMA 200 on daily bars (the long-term trend) and VWAP over one day; EMA 20 and 50; Supertrend, in the colour of
-    // its side; parabolic SAR as dots; Keltner and Donchian channels.
-    const times = pts.map((p) => p.t);
-    const [highs, lows] = [pts.map((p) => p.h), pts.map((p) => p.l)];
-    const daily = !isIntraday(times) && barsPerYear(times) > DAILY_PER_YEAR;
-    const over: Overlay[] = [];
-    const one = (cls: string, label: string, line: Line): Overlay => ({ cls, label, lines: [{ cls, line }] });
-    if (opts.studies.has("ma")) {
-        over.push(
-            one("study-a", `SMA ${PERIODS.smaFast}`, sma(closes, PERIODS.smaFast)),
-            one("study-c", `SMA ${PERIODS.smaSlow}`, sma(closes, PERIODS.smaSlow))
-        );
-        if (daily && pts.length > PERIODS.smaLong)
-            over.push(one("study-m", `SMA ${PERIODS.smaLong}`, sma(closes, PERIODS.smaLong)));
-        if (opts.range === "1d" && isIntraday(times))
-            over.push(
-                one(
-                    "study-m",
-                    "VWAP",
-                    vwap(
-                        highs,
-                        lows,
-                        closes,
-                        pts.map((p) => p.v)
-                    )
-                )
-            );
-    }
-    if (opts.studies.has("ema"))
-        over.push(
-            one("study-a dashed", `EMA ${PERIODS.smaFast}`, ema(closes, PERIODS.smaFast)),
-            one("study-c dashed", `EMA ${PERIODS.smaSlow}`, ema(closes, PERIODS.smaSlow))
-        );
-    if (opts.studies.has("supertrend")) {
-        const st = supertrend(highs, lows, closes);
-        // Split by side; each side's line runs one bar into the next, so a flip reads as a step, not a gap.
-        const side = (d: 1 | -1) => st.line.map((v, i) => (st.dir[i] === d || st.dir[i - 1] === d ? v : null));
-        over.push({
-            cls: "trend-up",
-            label: `Supertrend ${PERIODS.supertrend.n}, ${PERIODS.supertrend.k}`,
-            lines: [
-                { cls: "trend-up", line: side(1) },
-                { cls: "trend-down", line: side(-1) },
-            ],
-            value: st.line,
-        });
-    }
-    if (opts.studies.has("sar"))
-        over.push({
-            cls: "study-b",
-            label: "SAR",
-            lines: [{ cls: "study-b", line: parabolicSar(highs, lows), dots: true }],
-        });
-    if (opts.studies.has("keltner")) {
-        const k = keltner(highs, lows, closes);
-        const { n, k: mult } = PERIODS.keltner;
-        over.push({
-            cls: "study-a",
-            label: `KC ${n}, ${mult}`,
-            lines: [
-                { cls: "study-a dotted", line: k.upper },
-                { cls: "study-a dotted", line: k.lower },
-            ],
-        });
-    }
-    if (opts.studies.has("donchian")) {
-        const d = donchian(highs, lows);
-        over.push({
-            cls: "study-c",
-            label: `DC ${PERIODS.donchian}`,
-            lines: [
-                { cls: "study-c dotted", line: d.upper },
-                { cls: "study-c dotted", line: d.lower },
-            ],
-        });
-    }
+    // Candles need opens, highs and lows; a function deployed before it sent them gets the line. Heikin-Ashi draws
+    // its own bars as the candles.
+    const ha = opts.studies.has("heikin");
+    const candles = (opts.studies.has("candles") || ha) && series.o != null;
+    const bars = ha
+        ? heikinAshi(
+              pts.map((p) => p.o),
+              pts.map((p) => p.h),
+              pts.map((p) => p.l),
+              closes
+          )
+        : { o: pts.map((p) => p.o), h: pts.map((p) => p.h), l: pts.map((p) => p.l), c: closes };
+    const over = overlays(pts, opts.studies, opts.range);
     const bands = opts.studies.has("bollinger") ? bollinger(closes) : null;
     const prev = opts.range === "1d" ? opts.previousClose : null;
-    const marks = opts.studies.has("signals") ? seriesSignals(series, pts) : [];
+    const marks = opts.marks;
     const marksAt = new Map<number, Signal[]>();
     const benches = opts.compare.slice(0, COMPARE_CLASSES.length).map((c, k) => {
         const other = points(c.series);
@@ -260,7 +132,7 @@ export function priceChart(
     // The scale covers the prices and anything drawn over them.
     const values = closes.concat(
         prev ?? [],
-        candles ? pts.flatMap((p) => [p.h, p.l]) : [],
+        candles ? [...bars.h, ...bars.l] : [],
         ...[
             ...over.flatMap((o) => o.lines.map((l) => l.line)),
             bands?.upper ?? [],
@@ -319,15 +191,12 @@ export function priceChart(
 
     const maxV = Math.max(...pts.map((p) => p.v));
     if (opts.studies.has("volume") && maxV > 0) {
-        const bars = svg("g", { class: "volume" });
         const w = barWidth(pts.length);
-        pts.forEach((p, i) => {
-            if (!p.v) return;
+        const vol = pts.flatMap((p, i): [string, number, number, number, number][] => {
             const h = (p.v / maxV) * VOLUME_H;
-            const up = i === 0 || p.c >= pts[i - 1].c;
-            bars.append(svg("rect", { class: up ? "up" : "down", x: x(i) - w / 2, y: plotB - h, width: w, height: h }));
+            return p.v ? [[i === 0 || p.c >= pts[i - 1].c ? "up" : "down", x(i) - w / 2, plotB - h, w, h]] : [];
         });
-        root.append(bars);
+        root.append(svg("g", { class: "volume" }, ...barPaths(vol)));
     }
 
     const line = pts.map((p, i) => `${x(i).toFixed(1)},${y(p.c).toFixed(1)}`).join(" ");
@@ -338,24 +207,25 @@ export function priceChart(
             svg("polygon", { class: "area", points: `${LEFT},${plotB} ${line} ${x(pts.length - 1)},${plotB}`, fill })
         );
     } else {
-        // A wick from low to high, and a body from open to close: green where it closed at or above the open.
-        const group = svg("g", { class: "candles" });
+        // A wick from low to high, and a body from open to close: green where it closed at or above the open. One
+        // path per colour for each, so a long range is four elements, not two per bar.
         const w = barWidth(pts.length);
-        pts.forEach((p, i) => {
-            const cls = p.c >= p.o ? "up" : "down";
-            const top = y(Math.max(p.o, p.c));
-            group.append(
-                svg("line", { class: cls, x1: x(i), y1: y(p.h), x2: x(i), y2: y(p.l) }),
-                svg("rect", {
-                    class: cls,
-                    x: x(i) - w / 2,
-                    y: top,
-                    width: w,
-                    height: Math.max(1, y(Math.min(p.o, p.c)) - top),
-                })
-            );
+        const wicks = { up: "", down: "" };
+        const bodies = bars.c.map((c, i): [string, number, number, number, number] => {
+            const [o, cls] = [bars.o[i], c >= bars.o[i] ? "up" : "down"] as const;
+            wicks[cls] += `M${x(i).toFixed(1)} ${y(bars.h[i]).toFixed(1)}V${y(bars.l[i]).toFixed(1)}`;
+            const top = y(Math.max(o, c));
+            return [cls, x(i) - w / 2, top, w, Math.max(1, y(Math.min(o, c)) - top)];
         });
-        root.append(group);
+        root.append(
+            svg(
+                "g",
+                { class: "candles" },
+                svg("path", { class: "wick up", d: wicks.up }),
+                svg("path", { class: "wick down", d: wicks.down }),
+                ...barPaths(bodies)
+            )
+        );
     }
 
     const keys: [string, string][] = [];
@@ -376,11 +246,11 @@ export function priceChart(
     }
     for (const o of over) {
         for (const l of o.lines) {
-            if (!l.dots) root.append(svg("path", { class: l.cls, d: path(l.line, x, y) }));
-            else
-                l.line.forEach((v, i) => {
-                    if (v != null) root.append(svg("circle", { class: `sar ${l.cls}`, cx: x(i), cy: y(v), r: SAR_R }));
-                });
+            // Dots as zero-length segments with round caps (sar in instrument.css): one path, not a circle each.
+            const d = l.dots
+                ? l.line.map((v, i) => (v == null ? "" : `M${x(i).toFixed(1)} ${y(v).toFixed(1)}h0`)).join("")
+                : path(l.line, x, y);
+            root.append(svg("path", { class: l.cls, d }));
         }
         keys.push([o.cls, o.label]);
     }
@@ -402,6 +272,7 @@ export function priceChart(
                   `${opts.label(l.price)} · ${l.touches} touches`,
               ])
             : []),
+        ...pivotLines(pts, opts.studies.has("pivots"), opts.label),
         ...opts.marked.map((v): [string, number, string] => ["marked", v, `Yours ${opts.label(v)}`]),
     ];
     // The user's own lines are labelled first; a level's label that would overlap one already placed is left off.
@@ -414,6 +285,7 @@ export function priceChart(
         labelled.push(ly);
     }
     if (opts.studies.has("levels")) keys.push(["level", "Support & resistance"]);
+    if (opts.studies.has("pivots")) keys.push(["pivot", "Pivots"]);
     for (const [i, texts] of eventsAt) {
         const letter = texts.every((t) => t.startsWith("Split")) ? "S" : "D";
         root.append(svg("text", { class: "event-mark", x: x(i), y: plotB - EVENT_Y, "text-anchor": "middle" }, letter));
@@ -491,8 +363,11 @@ export function priceChart(
     });
     pointerTools(root, {
         n: pts.length,
+        height: H,
         x,
+        y,
         plotB,
+        close: (i) => closes[i],
         valueAt: (sy) => {
             const fv = lerp(f(lo), f(hi), invLerp(plotB, TOP, sy));
             return log ? Math.exp(fv) : fv;

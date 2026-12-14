@@ -18,6 +18,7 @@ export const RANGE_LABELS: readonly [Range, string][] = [
 
 export type Study =
     | "candles"
+    | "heikin"
     | "log"
     | "signals"
     | "events"
@@ -29,10 +30,12 @@ export type Study =
     | "sar"
     | "adx"
     | "levels"
+    | "pivots"
     | "rsi"
     | "macd"
     | "stochastic"
     | "roc"
+    | "rs"
     | "williams"
     | "cci"
     | "bollinger"
@@ -54,6 +57,7 @@ export type PaneStudy = Extract<
     | "macd"
     | "stochastic"
     | "roc"
+    | "rs"
     | "williams"
     | "cci"
     | "atr"
@@ -82,6 +86,12 @@ export const STUDY_GROUPS: readonly StudyGroup[] = [
                 label: "Candles",
                 name: "Candles",
                 about: "Each bar's open, high, low and close as a candlestick instead of a line of closes.",
+            },
+            {
+                study: "heikin",
+                label: "Heikin-Ashi",
+                name: "Heikin-Ashi candles",
+                about: "Candles averaged with the bar before, so runs of one colour show a trend; the readout keeps the real prices.",
             },
             {
                 study: "log",
@@ -140,7 +150,7 @@ export const STUDY_GROUPS: readonly StudyGroup[] = [
             {
                 study: "sar",
                 label: "SAR",
-                name: "Parabolic SAR",
+                name: "Parabolic SAR (stop and reverse)",
                 about: "Dots that trail the price as a stop, speeding up as the trend extends, and flip when the price reaches them.",
             },
             {
@@ -154,6 +164,12 @@ export const STUDY_GROUPS: readonly StudyGroup[] = [
                 label: "S/R",
                 name: "Support and resistance",
                 about: "Prices where this chart's swing highs and lows cluster: where it has turned before.",
+            },
+            {
+                study: "pivots",
+                label: "Pivots",
+                name: "Pivot points",
+                about: "The pivot P and its first resistance R1 and support S1, from the session before the latest: floor traders' levels for the day.",
             },
         ],
     },
@@ -184,6 +200,12 @@ export const STUDY_GROUPS: readonly StudyGroup[] = [
                 label: "ROC",
                 name: "Rate of change (12)",
                 about: "The percent move over the last 12 bars.",
+            },
+            {
+                study: "rs",
+                label: "RS line",
+                name: "Relative strength line",
+                about: "How far the price is ahead of or behind the first comparison since the chart's start, in percent: rising while it outperforms.",
             },
             {
                 study: "williams",
@@ -289,6 +311,7 @@ export const PANE_STUDIES: readonly PaneStudy[] = [
     "macd",
     "stochastic",
     "roc",
+    "rs",
     "williams",
     "cci",
     "atr",

@@ -455,3 +455,43 @@ export function accumulation(highs: number[], lows: number[], closes: number[], 
     let total = 0;
     return closes.map((c, i) => (total += flowMultiplier(highs[i], lows[i], c) * volumes[i]));
 }
+
+// Classic floor-trader pivots from the last full session before the latest bar's (sessions by UTC day, as rebase()
+// matches them): the pivot P = (high + low + close) / 3, resistance R1 = 2P − low, support S1 = 2P − high. null
+// without an earlier session on the chart.
+export function pivots(
+    times: number[],
+    highs: number[],
+    lows: number[],
+    closes: number[]
+): { p: number; r1: number; s1: number } | null {
+    const day = (i: number) => Math.floor(times[i] / DAY_S);
+    let end = times.length - 1;
+    while (end >= 0 && day(end) === day(times.length - 1)) end--;
+    if (end < 0) return null;
+    let start = end;
+    while (start > 0 && day(start - 1) === day(end)) start--;
+    const h = Math.max(...highs.slice(start, end + 1));
+    const l = Math.min(...lows.slice(start, end + 1));
+    const p = (h + l + closes[end]) / 3;
+    return { p, r1: 2 * p - l, s1: 2 * p - h };
+}
+
+// Heikin-Ashi bars: each close the bar's average price, each open halfway along the bar before's body, and the high
+// and low stretched to cover both; smoother than the real bars, so runs of one colour read as a trend.
+export function heikinAshi(
+    opens: number[],
+    highs: number[],
+    lows: number[],
+    closes: number[]
+): { o: number[]; h: number[]; l: number[]; c: number[] } {
+    const o: number[] = [];
+    const c = closes.map((close, i) => (opens[i] + highs[i] + lows[i] + close) / 4);
+    c.forEach((_, i) => o.push(i ? (o[i - 1] + c[i - 1]) / 2 : (opens[0] + closes[0]) / 2));
+    return {
+        o,
+        h: highs.map((v, i) => Math.max(v, o[i], c[i])),
+        l: lows.map((v, i) => Math.min(v, o[i], c[i])),
+        c,
+    };
+}

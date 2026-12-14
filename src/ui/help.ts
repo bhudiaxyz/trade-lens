@@ -4,8 +4,8 @@
 // instrument/panel.ts, common/choice-menu.ts).
 
 import { RANGE_LABELS, STUDY_GROUPS, type StudyInfo } from "./common/chart-options";
-import { menuItem, page, pagedDialog } from "./common/dialog";
-import { el, searchFilter, svg } from "./common/dom";
+import { menuItem, page, pagedDialog, searchPage } from "./common/dialog";
+import { el, svg } from "./common/dom";
 
 // Groups of [keys, what they do]; keys sit at even places, the words joining them ("or", "to") at odd ones.
 const SHORTCUTS: [string, [string[], string][]][] = [
@@ -36,7 +36,7 @@ const SHORTCUTS: [string, [string[], string][]][] = [
         "With a mouse, on the chart",
         [
             [["Hover"], "The price level at the pointer, and how far it is from the latest close"],
-            [["Drag"], "Measure the move, bars and days between two points"],
+            [["Drag"], "Measure the move, bars and days between two points, with its Fibonacci retracements"],
         ],
     ],
 ];
@@ -141,43 +141,34 @@ export function helpButton(): HTMLElement {
         item.button.addEventListener("click", () => show(groupPage));
         return { item, groupPage };
     });
-    const find = el("input", {
-        type: "search",
+    const search = searchPage({
         id: "help-find",
-        autocomplete: "off",
-        placeholder: "RSI, money flow, trend…",
+        title: "Search indicators",
+        value: "By name or use",
+        label: "Indicator name or word",
+        back: toIndicators,
+        done: close,
+        show,
+        items: STUDY_GROUPS.flatMap((g) =>
+            g.studies.map((i) => ({
+                ...about(i, g.title),
+                words: `${i.label} ${i.name} ${g.title} ${i.about}`.toLowerCase(),
+            }))
+        ),
+        list: (rows) => el("dl", { class: "about" }, ...rows),
     });
-    const found = STUDY_GROUPS.flatMap((g) =>
-        g.studies.map((i) => ({
-            ...about(i, g.title),
-            words: `${i.label} ${i.name} ${g.title} ${i.about}`.toLowerCase(),
-        }))
-    );
-    const noMatch = searchFilter(find, found);
-    const search = menuItem("Search indicators");
-    search.value.textContent = "By name or use";
-    const searchPage = page(
-        "help-find-title",
-        "Search indicators",
-        toIndicators(search.button),
-        close,
-        el("div", { class: "field" }, el("label", { for: "help-find" }, "Indicator name or word"), find),
-        el("dl", { class: "about" }, ...found.map((f) => f.row)),
-        noMatch
-    );
-    search.button.addEventListener("click", () => show(searchPage, find));
     const indicatorsPage = page(
         "help-indicators",
         "Chart indicators",
         toMenu(indicators.button),
         close,
         el("p", { class: "message" }, "Switch them on under a chart, or set the defaults in Settings > Charts."),
-        el("div", { class: "menu" }, search.button, ...groups.map(({ item }) => item.button))
+        el("div", { class: "menu" }, search.item, ...groups.map(({ item }) => item.button))
     );
 
     keys.button.addEventListener("click", () => show(keysPage));
     indicators.button.addEventListener("click", () => show(indicatorsPage));
-    add(menu, keysPage, indicatorsPage, searchPage, ...groups.map(({ groupPage }) => groupPage));
+    add(menu, keysPage, indicatorsPage, search.page, ...groups.map(({ groupPage }) => groupPage));
 
     const open = el(
         "button",

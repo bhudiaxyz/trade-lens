@@ -3,6 +3,8 @@
 // what happened, with the way it went; they aren't predictions or advice.
 
 import {
+    ADX_TREND,
+    adx,
     bollinger,
     type Line,
     macd,
@@ -32,11 +34,14 @@ const SQUEEZE_RELEASE = 2; // and it's over once they're this many times as wide
 
 export type SignalKind =
     | "ma"
+    | "long"
     | "macd"
+    | "zero"
     | "rsi"
     | "bollinger"
     | "breakout"
     | "supertrend"
+    | "adx"
     | "stochastic"
     | "divergence"
     | "squeeze"
@@ -48,11 +53,14 @@ export type Signal = { i: number; kind: SignalKind; dir: "up" | "down"; ratio?: 
 // A watchlist row tag's code; the way the cross went is shown beside it.
 export const SIGNAL_CODES: Record<SignalKind, string> = {
     ma: "MA",
+    long: "200",
     macd: "MACD",
+    zero: "MACD 0",
     rsi: "RSI",
     bollinger: "BB",
     breakout: "20D",
     supertrend: "ST",
+    adx: "ADX",
     stochastic: "Stoch",
     divergence: "Div",
     squeeze: "Sqz",
@@ -63,11 +71,14 @@ export const SIGNAL_CODES: Record<SignalKind, string> = {
 // The kinds in the order the screener offers them, with their names.
 export const SIGNAL_NAMES: readonly [SignalKind, string][] = [
     ["ma", "Moving averages"],
+    ["long", "200-bar average"],
     ["macd", "MACD"],
+    ["zero", "MACD zero line"],
     ["rsi", "RSI"],
     ["bollinger", "Bollinger Bands"],
     ["breakout", "20-day breakouts"],
     ["supertrend", "Supertrend flips"],
+    ["adx", "Trends starting (ADX)"],
     ["stochastic", "Stochastic turns"],
     ["divergence", "RSI divergence"],
     ["squeeze", "Bollinger squeeze"],
@@ -113,7 +124,7 @@ function divergences(closes: number[], r: Line, dir: 1 | -1, out: Signal[]): voi
 }
 
 // `bars` gives opens, highs and lows for gaps; leave it out when the source has only closes (the high and low are
-// then the close, for Supertrend and the stochastic).
+// then the close, for Supertrend, ADX and the stochastic).
 export function signals(
     closes: number[],
     volumes: number[],
@@ -121,8 +132,10 @@ export function signals(
 ): Signal[] {
     const out: Signal[] = [];
     crosses(sma(closes, PERIODS.smaFast), sma(closes, PERIODS.smaSlow), "ma", out);
+    crosses(closes, sma(closes, PERIODS.smaLong), "long", out);
     const m = macd(closes);
     crosses(m.macd, m.signal, "macd", out);
+    crosses(m.macd, 0, "zero", out);
 
     // RSI going into overbought or oversold, and closes going outside the Bollinger Bands; not coming back.
     const [low, high] = RSI_BANDS;
@@ -148,6 +161,11 @@ export function signals(
             return s.dir === "up" ? k < stochLow : k > stochHigh;
         })
     );
+
+    // ADX rising through ADX_TREND: a trend starting, its way the side (+DI or −DI) that leads.
+    const ax = adx(h, l, closes);
+    for (const s of into(ax.adx, ADX_TREND, "up", "adx"))
+        out.push({ ...s, dir: (ax.plus[s.i] as number) >= (ax.minus[s.i] as number) ? "up" : "down" });
 
     divergences(closes, r, 1, out);
     divergences(closes, r, -1, out);
@@ -204,6 +222,12 @@ export function signalType(kind: SignalKind, dir: Signal["dir"]): string {
     switch (kind) {
         case "ma":
             return up ? "Golden cross" : "Death cross";
+        case "long":
+            return `Close ${up ? "above" : "below"} the ${PERIODS.smaLong}-bar average`;
+        case "zero":
+            return `MACD crossed ${up ? "above" : "below"} zero`;
+        case "adx":
+            return up ? "Uptrend starting (ADX)" : "Downtrend starting (ADX)";
         case "macd":
             return `MACD crossed ${up ? "above" : "below"} its signal`;
         case "rsi":
@@ -237,6 +261,12 @@ export function signalLabel(s: Signal): string {
             return up
                 ? `Golden cross: SMA ${smaFast} above SMA ${smaSlow}`
                 : `Death cross: SMA ${smaFast} below SMA ${smaSlow}`;
+        case "long":
+            return `Closed ${up ? "above" : "below"} SMA ${PERIODS.smaLong}`;
+        case "zero":
+            return `MACD crossed ${up ? "above" : "below"} zero: EMA ${PERIODS.macd.fast} ${up ? "above" : "below"} EMA ${PERIODS.macd.slow}`;
+        case "adx":
+            return `ADX ${PERIODS.adx} rose above ${ADX_TREND}, ${up ? "+DI" : "−DI"} leading`;
         case "macd":
             return `MACD crossed ${up ? "above" : "below"} its signal`;
         case "rsi":

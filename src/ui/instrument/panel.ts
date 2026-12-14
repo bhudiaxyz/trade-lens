@@ -233,16 +233,18 @@ export function renderInstrument(
     // one that fails is left off the chart.
     async function loadCompare(refresh = false): Promise<void> {
         const r = range;
+        let fetched = false;
         await Promise.all(
             compare.map(async (c) => {
                 if (!refresh && benches.get(c.id)?.range === r) return;
                 const detail = await getDetail(db, c, r).catch(() => null);
                 if (r !== range || lifetime.signal.aborted) return;
-                if (detail) benches.set(c.id, { detail, range: r });
-                else status.textContent = `${c.symbol} isn't available to compare with.`;
+                if (!detail) return void (status.textContent = `${c.symbol} isn't available to compare with.`);
+                benches.set(c.id, { detail, range: r });
+                fetched = true;
             })
         );
-        redraw();
+        if (fetched) redraw();
     }
 
     // From daily bars (often cached by the list's own fetch), whatever the chart's range: the technical summary,
@@ -315,29 +317,33 @@ export function renderInstrument(
         const d = last;
         // Over a range, colour by the move across it; for one day, by the move since yesterday's close.
         const closes = d.series.c.filter((v): v is number => v != null);
+        // The points and signals once, for the chart, its panes and the track record.
+        const pts = points(d.series);
+        const found = studies.has("signals") ? seriesSignals(d.series, pts) : [];
+        const shared = compare.flatMap((c) => {
+            const b = benches.get(c.id);
+            return b && b.range === shown ? [{ symbol: c.symbol, series: b.detail.series }] : [];
+        });
+        const first = shared[0] ? { symbol: shared[0].symbol, pts: points(shared[0].series) } : null;
         const dir =
             range === "1d"
                 ? direction(d.quote.previousClose, d.quote.price)
                 : direction(closes[0] ?? null, closes[closes.length - 1] ?? null);
         chartBox.replaceChildren(
-            priceChart(d.series, {
+            priceChart(d.series, pts, {
                 range,
                 previousClose: d.quote.previousClose,
                 dir,
                 timeZone: d.quote.timezone,
                 label: (v, digits) => money(d.quote.currency)(v, digits),
                 studies,
-                compare: compare.flatMap((c) => {
-                    const b = benches.get(c.id);
-                    return b && b.range === shown ? [{ symbol: c.symbol, series: b.detail.series }] : [];
-                }),
+                compare: shared,
                 marked,
+                marks: found,
             }),
-            ...PANE_STUDIES.filter((s) => studies.has(s)).map((s) => studyPane(d.series, s, d.quote.timezone))
+            ...PANE_STUDIES.filter((s) => studies.has(s)).map((s) => studyPane(pts, s, d.quote.timezone, first))
         );
         if (studies.has("signals")) {
-            const pts = points(d.series);
-            const found = seriesSignals(d.series, pts);
             trackBox.replaceChildren(
                 el("h3", {}, "Signal track record"),
                 trackTable(

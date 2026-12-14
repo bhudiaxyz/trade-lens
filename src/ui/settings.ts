@@ -10,8 +10,8 @@ import type { Client } from "../data/supabase";
 import { type InstrumentSummary, listIndices } from "../data/watchlists";
 import { INDICATOR_GROUPS, INDICATORS, RANGE_LABELS, type Study, type StudyInfo } from "./common/chart-options";
 import { choiceMenu } from "./common/choice-menu";
-import { menuItem, page, pagedDialog } from "./common/dialog";
-import { el, errorText, searchFilter, svg } from "./common/dom";
+import { menuItem, page, pagedDialog, searchPage } from "./common/dialog";
+import { el, errorText, svg } from "./common/dom";
 import {
     applyTheme,
     saveCompare,
@@ -203,36 +203,33 @@ export function settingsButton(db: Client, user: User): HTMLElement {
         item.button.addEventListener("click", () => show(groupPage));
         return { g, item, groupPage };
     });
-    const find = el("input", {
-        type: "search",
+    const search = searchPage({
         id: "settings-find",
-        autocomplete: "off",
-        placeholder: "RSI, money flow, trend…",
-    });
-    const found = INDICATOR_GROUPS.flatMap((g) =>
-        g.studies.map((i) => {
-            const c = tile(i, "study-find", i.name);
-            return { row: c.tile, name: c.label, text: i.name, words: `${i.label} ${i.name} ${g.title}`.toLowerCase() };
-        })
-    );
-    const noMatch = searchFilter(find, found);
-    const search = menuItem("Search indicators");
-    search.value.textContent = "Find one by name";
-    const searchPage = page(
-        "settings-find-title",
-        "Search indicators",
-        toCharts(search.button),
-        close,
-        el("div", { class: "field" }, el("label", { for: "settings-find" }, "Indicator name"), find),
-        el(
-            "fieldset",
-            {},
-            el("legend", { class: "visually-hidden" }, "Matching indicators"),
-            el("div", { class: "choices studies" }, ...found.map((f) => f.row))
+        title: "Search indicators",
+        value: "Find by name",
+        label: "Indicator name",
+        back: toCharts,
+        done: close,
+        show,
+        items: INDICATOR_GROUPS.flatMap((g) =>
+            g.studies.map((i) => {
+                const c = tile(i, "study-find", i.name);
+                return {
+                    row: c.tile,
+                    name: c.label,
+                    text: i.name,
+                    words: `${i.label} ${i.name} ${g.title}`.toLowerCase(),
+                };
+            })
         ),
-        noMatch
-    );
-    search.button.addEventListener("click", () => show(searchPage, find));
+        list: (rows) =>
+            el(
+                "fieldset",
+                {},
+                el("legend", { class: "visually-hidden" }, "Matching indicators"),
+                el("div", { class: "choices studies" }, ...rows)
+            ),
+    });
     // The same searchable menu as Compare with on the chart.
     const compare = choiceMenu("setting-compare", (value) => {
         saveCompare(value ? Number(value) : null);
@@ -264,7 +261,7 @@ export function settingsButton(db: Client, user: User): HTMLElement {
             el(
                 "div",
                 { class: "menu", role: "group", "aria-labelledby": "settings-studies-label" },
-                search.button,
+                search.item,
                 ...groups.map(({ item }) => item.button)
             ),
             el("p", { class: "hint" }, "How a price chart opens: its style and which indicators are on.")
@@ -279,7 +276,7 @@ export function settingsButton(db: Client, user: User): HTMLElement {
         )
     );
 
-    add(menu, accountPage, themePage, chartsPage, searchPage, ...groups.map(({ groupPage }) => groupPage));
+    add(menu, accountPage, themePage, chartsPage, search.page, ...groups.map(({ groupPage }) => groupPage));
     account.button.addEventListener("click", () => show(accountPage));
     theme.button.addEventListener("click", () => show(themePage));
     charts.button.addEventListener("click", () => show(chartsPage));

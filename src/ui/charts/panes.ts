@@ -1,9 +1,9 @@
 // Indicator panes under the price chart, on the same time axis: ADX with its DI lines; RSI, the stochastic, Williams
-// %R, CCI and MFI with their oversold and overbought lines; MACD with its histogram; rate of change; ATR; annualised
+// %R, CCI and MFI with their oversold and overbought lines; MACD with its histogram; rate of change; relative strength
+// against the first comparison; ATR; annualised
 // volatility; the drawdown from the highest close so far; and on-balance volume, Chaikin money flow and the
 // accumulation/distribution line.
 
-import type { Series } from "../../data/market";
 import {
     accumulation,
     ADX_TREND,
@@ -19,6 +19,7 @@ import {
     mfi,
     obv,
     PERIODS,
+    rebase,
     roc,
     rsi,
     RSI_BANDS,
@@ -34,13 +35,13 @@ import { svg } from "../common/dom";
 import { compact } from "../common/format";
 import {
     barDate,
+    barPaths,
     barWidth,
     empty,
     hoverReadout,
     LEFT,
     legend,
     path,
-    points,
     RIGHT,
     ticks,
     TOP,
@@ -66,7 +67,10 @@ type Plot = {
     fmt?: (v: number) => string;
 };
 
-function plot(study: PaneStudy, pts: Point[]): Plot {
+// The comparison the relative strength line is against.
+type Bench = { symbol: string; pts: Point[] };
+
+function plot(study: PaneStudy, pts: Point[], bench: Bench | null): Plot {
     const { rsi: rsiN, macd: m, volatility: volN } = PERIODS;
     const [c, h, l, v] = [pts.map((p) => p.c), pts.map((p) => p.h), pts.map((p) => p.l), pts.map((p) => p.v)];
     switch (study) {
@@ -111,6 +115,22 @@ function plot(study: PaneStudy, pts: Point[]): Plot {
         }
         case "roc":
             return { title: `Rate of change ${PERIODS.roc} (%)`, lines: [["study-a", roc(c)]], guides: [0] };
+        case "rs": {
+            // The comparison rebased onto this price: the gap between them, in percent, from where both start.
+            const other = bench?.pts ?? [];
+            const { line } = rebase(
+                pts.map((p) => p.t),
+                c,
+                other.map((p) => p.t),
+                other.map((p) => p.c)
+            );
+            return {
+                title: `Relative strength vs ${bench?.symbol ?? "a comparison"} (%)`,
+                lines: [["study-a", line.map((b, i) => (b ? (c[i] / b - 1) * 100 : null))]],
+                guides: [0],
+                ticked: true,
+            };
+        }
         case "williams":
             return {
                 title: `Williams %R ${PERIODS.williams}`,
@@ -172,10 +192,12 @@ function plot(study: PaneStudy, pts: Point[]): Plot {
     }
 }
 
-export function studyPane(series: Series, study: PaneStudy, timeZone: string | null): SVGSVGElement {
+// `pts` are the chart's points (points()); `bench` the first comparison, for the relative strength line.
+export function studyPane(pts: Point[], study: PaneStudy, timeZone: string | null, bench: Bench | null): SVGSVGElement {
     const root = svg("svg", { class: "chart pane", viewBox: `0 0 ${W} ${H}`, role: "img" });
-    const pts = points(series);
-    const p = plot(study, pts);
+    if (study === "rs" && !bench)
+        return empty(root, H, "Relative strength: pick an index or instrument to compare with");
+    const p = plot(study, pts, bench);
     const fmt = p.fmt ?? ((v: number) => v.toLocaleString(undefined, { maximumFractionDigits: 2 }));
     if (p.volume && !pts.some((pt) => pt.v > 0)) return empty(root, H, `${p.title}: no volume for this instrument`);
 
@@ -201,22 +223,12 @@ export function studyPane(series: Series, study: PaneStudy, timeZone: string | n
         );
     }
     if (p.hist) {
-        const bars = svg("g", { class: "volume" });
         const w = barWidth(pts.length);
-        p.hist.forEach((v, i) => {
-            if (v == null) return;
-            const [a, b] = [y(0), y(v)];
-            bars.append(
-                svg("rect", {
-                    class: v >= 0 ? "up" : "down",
-                    x: x(i) - w / 2,
-                    y: Math.min(a, b),
-                    width: w,
-                    height: Math.abs(a - b),
-                })
-            );
-        });
-        root.append(bars);
+        const zero = y(0);
+        const bars = p.hist.flatMap((v, i): [string, number, number, number, number][] =>
+            v == null ? [] : [[v >= 0 ? "up" : "down", x(i) - w / 2, Math.min(zero, y(v)), w, Math.abs(zero - y(v))]]
+        );
+        root.append(svg("g", { class: "volume" }, ...barPaths(bars)));
     }
     for (const [cls, l] of p.lines) root.append(svg("path", { class: cls, d: path(l, x, y) }));
 

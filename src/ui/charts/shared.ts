@@ -23,7 +23,7 @@ export const TOP = 22; // the legend's row, above every chart's plot
 
 const LEGEND_Y = 14; // its baseline
 
-const HOVER = "trade-lens:hover"; // CustomEvent<number | null>: the pointer's clientX, or null when it leaves
+const HOVER = "trade-lens:hover"; // CustomEvent<number | null>: the pointer's x in viewBox units, or null when it leaves
 
 let ids = 0; // gradient ids must be unique per document
 
@@ -120,8 +120,23 @@ export function path(line: Line, x: (i: number) => number, y: (v: number) => num
 // A row of coloured labels in the top-left corner: [css class, text] each.
 export function legend(root: SVGSVGElement, items: [string, string][]): void {
     const text = svg("text", { class: "legend", x: LEFT + 6, y: LEGEND_Y });
-    items.forEach(([cls, label], i) => text.append(svg("tspan", { class: cls, dx: i ? 14 : 0 }, label)));
+    items.forEach(([cls, label], i) => text.append(...spaced(svg("tspan", { class: cls, dx: i ? 10 : 0 }, label), i)));
     root.append(text);
+}
+
+// A text piece after the first gets a real space before it too, so the text reads (and copies) as separate words.
+const spaced = (tspan: SVGTSpanElement, i: number): (string | SVGTSpanElement)[] => (i ? [" ", tspan] : [tspan]);
+
+// Bars as one path per class rather than a rect each, so a long range stays a handful of elements:
+// [class, x, y, width, height] each.
+export function barPaths(bars: [string, number, number, number, number][]): SVGPathElement[] {
+    const d = new Map<string, string>();
+    for (const [cls, x, y, w, h] of bars)
+        d.set(
+            cls,
+            `${d.get(cls) ?? ""}M${x.toFixed(1)} ${y.toFixed(1)}h${w.toFixed(1)}v${h.toFixed(1)}h${(-w).toFixed(1)}z`
+        );
+    return [...d].map(([cls, path]) => svg("path", { class: cls, d: path }));
 }
 
 // A centred message in place of a chart.
@@ -153,10 +168,11 @@ export function hoverReadout(
     const group = svg("g", { visibility: "hidden" }, rule, dots, text, note);
     root.append(group);
 
-    const show = (clientX: number) => {
-        const box = root.getBoundingClientRect();
-        const sx = ((clientX - box.left) / box.width) * W; // the viewBox keeps the aspect, so x scales alone
+    let shown = -1; // the bar on show, so a move within it costs nothing
+    const show = (sx: number) => {
         const i = clamp(Math.round(invLerp(LEFT, W - RIGHT, sx) * (n - 1)), 0, n - 1);
+        if (i === shown) return;
+        shown = i;
         const px = x(i);
         const r = read(i);
         rule.setAttribute("x1", String(px));
@@ -166,24 +182,35 @@ export function hoverReadout(
                 cy == null ? [] : [svg("circle", { class: `hover-dot ${cls}`, cx: px, cy, r: 4 })]
             )
         );
-        text.replaceChildren(...r.text.map(([cls, t], k) => svg("tspan", { class: cls, dx: k ? 10 : 0 }, t)));
+        text.replaceChildren(
+            ...r.text.flatMap(([cls, t], k) => spaced(svg("tspan", { class: cls, dx: k ? 6 : 0 }, t), k))
+        );
         note.textContent = r.note ?? "";
         group.setAttribute("visibility", "visible");
     };
     root.addEventListener(HOVER, (event) => {
-        const clientX = (event as CustomEvent<number | null>).detail;
-        if (clientX == null) group.setAttribute("visibility", "hidden");
-        else show(clientX);
+        const sx = (event as CustomEvent<number | null>).detail;
+        if (sx != null) return show(sx);
+        group.setAttribute("visibility", "hidden");
+        shown = -1;
     });
 }
 
-// Passes the pointer over `box` to every chart in it: they share W, LEFT and RIGHT, so one clientX is the same bar
-// in each. Call once per box; the charts inside can be replaced freely.
+// Passes the pointer over `box` to every chart in it: they share W, LEFT and RIGHT and the box's width, so one x is
+// the same bar in each, measured once per move rather than by every chart. Charts that replace them (a redraw, a
+// refresh) get the last position, so the readout stays put. Call once per box.
 export function linkHover(box: HTMLElement): void {
-    const send = (clientX: number | null) => {
-        for (const chart of box.children) chart.dispatchEvent(new CustomEvent(HOVER, { detail: clientX }));
+    let last: number | null = null;
+    const send = (sx: number | null) => {
+        last = sx;
+        for (const chart of box.children) chart.dispatchEvent(new CustomEvent(HOVER, { detail: sx }));
     };
-    box.addEventListener("pointermove", (event) => send(event.clientX));
-    box.addEventListener("pointerdown", (event) => send(event.clientX));
+    const at = (event: PointerEvent) => {
+        const r = box.firstElementChild?.getBoundingClientRect();
+        if (r?.width) send(((event.clientX - r.left) / r.width) * W); // the viewBox keeps the aspect, so x scales alone
+    };
+    box.addEventListener("pointermove", at);
+    box.addEventListener("pointerdown", at);
     box.addEventListener("pointerleave", () => send(null));
+    new MutationObserver(() => last != null && send(last)).observe(box, { childList: true });
 }

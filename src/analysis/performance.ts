@@ -1,5 +1,6 @@
 // Performance over daily bars (oldest first): the move over calendar periods, how closely two instruments' daily
-// moves follow each other (and by how much), what followed past signals, and the average move by calendar month.
+// moves follow each other (and by how much), the return for the risk taken, what followed past signals, and the
+// average move by calendar month.
 // Plain maths, no DOM.
 
 import { DAY_S } from "./indicators";
@@ -131,6 +132,16 @@ export function beta(a: { t: number[]; c: number[] }, b: { t: number[]; c: numbe
         vb += (y - mb) ** 2;
     }
     return vb ? cov / vb : null;
+}
+
+// The Sharpe ratio of the last `days` daily moves: their average over their standard deviation, annualised by
+// √YEAR_BARS. It leaves out the risk-free rate, so it reads a little high when rates are. null with too few moves.
+export function sharpe(closes: number[], days: number = YEAR_BARS): number | null {
+    const moves = closes.slice(-days - 1).flatMap((c, i, a) => (i && a[i - 1] > 0 ? [c / a[i - 1] - 1] : []));
+    if (moves.length < SHARED_MIN) return null;
+    const mean = moves.reduce((a, m) => a + m, 0) / moves.length;
+    const sd = Math.sqrt(moves.reduce((a, m) => a + (m - mean) ** 2, 0) / (moves.length - 1));
+    return sd ? (mean / sd) * Math.sqrt(YEAR_BARS) : null;
 }
 
 // From monthly bars: each calendar month's average move, the share of years it ended higher, and how many years.

@@ -2,8 +2,16 @@
 // ranges, the key stats grid, the price history, what followed each kind of signal on the chart, a technical summary
 // from the daily bars, and the average move by calendar month.
 
-import { isIntraday, macd, PERIODS, rsi, RSI_BANDS, sma } from "../../analysis/indicators";
-import { beta, correlation, type Month, QUARTER_BARS, type Record, YEAR_BARS } from "../../analysis/performance";
+import { drawdown, isIntraday, macd, PERIODS, rsi, RSI_BANDS, sma, volatility } from "../../analysis/indicators";
+import {
+    beta,
+    correlation,
+    type Month,
+    QUARTER_BARS,
+    type Record,
+    sharpe,
+    YEAR_BARS,
+} from "../../analysis/performance";
 import { signalType } from "../../analysis/signals";
 import { clamp } from "../../core/math";
 import type { DetailResponse, Quote } from "../../data/market";
@@ -150,7 +158,8 @@ export function trackTable(records: Record[], ahead: number): HTMLElement {
 }
 
 // Where the instrument stands, from its daily closes: against its 50- and 200-day averages, its RSI and MACD, how far
-// it is from its 52-week high and low, and (with a benchmark) its beta and correlation against it.
+// it is from its 52-week high and low, its risk over the last year (volatility, largest drop, Sharpe ratio), and
+// (with a benchmark) its beta and correlation against it.
 export function summaryCard(daily: Point[], q: Quote, bench: { symbol: string; pts: Point[] } | null): HTMLElement {
     const closes = daily.map((p) => p.c);
     const last = closes[closes.length - 1];
@@ -175,6 +184,13 @@ export function summaryCard(daily: Point[], q: Quote, bench: { symbol: string; p
         rows.push(["From 52-week high", percent(q.price / q.fiftyTwoWeekHigh - 1), "down"]);
     if (q.price != null && q.fiftyTwoWeekLow)
         rows.push(["From 52-week low", percent(q.price / q.fiftyTwoWeekLow - 1), "up"]);
+    const vol = volatility(closes, YEAR_BARS).at(-1);
+    if (vol != null) rows.push([`Volatility, ${PERIODS.volatility} days`, `${vol.toFixed(1)}% a year`]);
+    const year = closes.slice(-YEAR_BARS);
+    const drop = Math.min(...drawdown(year).map((v) => v ?? 0));
+    if (year.length > 1) rows.push(["Largest drop, 1 year", percent(drop / 100), drop < 0 ? "down" : "flat"]);
+    const sr = sharpe(closes);
+    if (sr != null) rows.push(["Sharpe ratio, 1 year", ratio(sr)]);
     if (bench) {
         const a = { t: daily.map((p) => p.t), c: closes };
         const b = { t: bench.pts.map((p) => p.t), c: bench.pts.map((p) => p.c) };

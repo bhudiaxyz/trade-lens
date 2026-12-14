@@ -1,7 +1,7 @@
 // Trade Lens dialogs: ask() for confirmations and short forms, and the pieces of a dialog of pages (Settings, Help):
-// the pages, their menu rows and the backdrop-click rule.
+// the pages, their menu rows, a search page and the backdrop-click rule.
 
-import { button, el } from "./dom";
+import { button, el, searchFilter, svg } from "./dom";
 
 export type Field = { label: string; value: string; maxlength?: number; autocomplete?: string };
 
@@ -42,17 +42,57 @@ export function page(
     return { section, heading };
 }
 
-// A menu row: what it's for, its current value, and an arrow to its page.
-export function menuItem(label: string): { button: HTMLButtonElement; value: HTMLElement } {
+// A magnifying glass, marking a row that opens a search.
+function searchIcon(): SVGSVGElement {
+    return svg(
+        "svg",
+        { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" },
+        svg("circle", { cx: 10.5, cy: 10.5, r: 6.5 }),
+        svg("path", { d: "M15.3 15.3 20 20", "stroke-linecap": "round" })
+    );
+}
+
+// A menu row: what it's for (after `icon`, if any), its current value, and an arrow to its page.
+export function menuItem(label: string, icon?: SVGSVGElement): { button: HTMLButtonElement; value: HTMLElement } {
     const value = el("span", { class: "value" });
     const button = el(
         "button",
         { type: "button", class: "menu-item" },
-        el("span", { class: "label" }, label),
+        el("span", { class: "label" }, ...(icon ? [icon] : []), label),
         value,
         el("span", { class: "chevron", "aria-hidden": "true" }, "›")
     );
     return { button, value };
+}
+
+// A menu row and the page it opens, which searches `items` as you type (searchFilter()); `list` lays out their rows,
+// `value` is the row's hint and `label` the field's. The field's id is `id`, the page heading's `${id}-title`.
+export function searchPage(o: {
+    id: string;
+    title: string;
+    value: string;
+    label: string;
+    back: (from: HTMLElement) => [string, () => void];
+    done: () => void;
+    show: (target: Page, focus?: HTMLElement) => void;
+    items: Parameters<typeof searchFilter>[1];
+    list: (rows: HTMLElement[]) => HTMLElement;
+}): { item: HTMLButtonElement; page: Page } {
+    const find = el("input", { type: "search", id: o.id, autocomplete: "off", placeholder: "RSI, money flow, trend…" });
+    const noMatch = searchFilter(find, o.items);
+    const item = menuItem(o.title, searchIcon());
+    item.value.textContent = o.value;
+    const target = page(
+        `${o.id}-title`,
+        o.title,
+        o.back(item.button),
+        o.done,
+        el("div", { class: "field" }, el("label", { for: o.id }, o.label), find),
+        o.list(o.items.map((it) => it.row)),
+        noMatch
+    );
+    item.button.addEventListener("click", () => o.show(target, find));
+    return { item: item.button, page: target };
 }
 
 // A native <dialog> of pages, one shown at a time, back on the first (the menu) whenever it closes. showModal()

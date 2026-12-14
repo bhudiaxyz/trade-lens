@@ -2,7 +2,7 @@
 // option tables. Run with `npm run smoke` (Deno, so no test framework). Exits non-zero on the first failure.
 
 import * as I from "../src/analysis/indicators.ts";
-import { beta, correlation, periodReturn, seasonality, trackRecord } from "../src/analysis/performance.ts";
+import { beta, correlation, periodReturn, seasonality, sharpe, trackRecord } from "../src/analysis/performance.ts";
 import { SIGNAL_CODES, SIGNAL_NAMES, signalLabel, signals } from "../src/analysis/signals.ts";
 import { RANGES } from "../src/supabase/functions/_shared/market/types.ts";
 import { INDICATORS, PANE_STUDIES, RANGE_LABELS, STUDY_GROUPS } from "../src/ui/common/chart-options.ts";
@@ -108,6 +108,16 @@ const lv = I.levels(
 );
 ok(lv.length === 2 && lv.some((l) => near(l.price, 110.5, 0.6)) && lv.some((l) => near(l.price, 89.5, 0.6)), "levels");
 
+// Pivots from the session before the latest: daily bars use the bar before; intraday ones the whole day before.
+const days = up.map((_, i) => i * D);
+ok(same(I.pivots(days, hiU, loU, up), { p: up[N - 2], r1: up[N - 2] + 1, s1: up[N - 2] - 1 }), "daily pivots");
+const twoDays = [0, 1].flatMap((d) => [0, 1, 2].map((k) => d * D + k * 3600));
+const pv = I.pivots(twoDays, [11, 14, 12, 20, 20, 20], [9, 10, 8, 1, 1, 1], [10, 12, 9, 5, 5, 5])!;
+ok(near(pv.p, (14 + 8 + 9) / 3) && near(pv.r1, 2 * pv.p - 8) && near(pv.s1, 2 * pv.p - 14), "intraday pivots");
+ok(I.pivots([0, 3600], [1, 1], [1, 1], [1, 1]) === null, "no session before");
+const ha = I.heikinAshi([10, 11], [12, 13], [9, 10], [11, 12]);
+ok(same(ha.c, [10.5, 11.5]) && same(ha.o, [10.5, 10.5]) && same(ha.h, [12, 13]) && same(ha.l, [9, 10]), "heikin-ashi");
+
 // Rebasing a comparison: daily bars match on the UTC day, even when the other market opens hours earlier.
 const day0 = 1_700_000_000 - (1_700_000_000 % D);
 const us = [0, 1, 2, 3].map((d) => day0 + d * D + 14.5 * 3600);
@@ -151,6 +161,12 @@ const sea = seasonality(
 ok(sea[3].mean < 0 && sea[3].higher === 0 && sea[3].n === 2 && sea[5].mean > 0, "seasonality: April dips");
 ok(sea[0].n === 1, "seasonality drops the last, partial bar");
 
+const zig = Array.from({ length: 101 }, (_, i) => 100 * (1.02 * 0.99) ** Math.floor(i / 2) * (i % 2 ? 1.02 : 1));
+const zm = 0.005;
+const zsd = Math.sqrt((50 * (0.02 - zm) ** 2 + 50 * (-0.01 - zm) ** 2) / 99);
+ok(near(sharpe(zig), (zm / zsd) * Math.sqrt(252), 1e-6), `sharpe ${sharpe(zig)}`);
+ok(sharpe(zig.slice(0, 10)) === null, "sharpe on too few moves");
+
 // Signals.
 const vee = [...Array(80)].map((_, i) => 200 - i).concat([...Array(80)].map((_, i) => 121 + i * 2));
 const sv = signals(
@@ -160,6 +176,19 @@ const sv = signals(
 const crosses = sv.filter((s) => s.kind === "ma");
 ok(crosses.length === 1 && crosses[0].dir === "up" && crosses[0].i > 80, "one golden cross, after the turn");
 ok(!sv.some((s) => s.kind === "volume"), "flat volume has no spike");
+ok(
+    same(
+        sv.filter((s) => s.kind === "zero").map((s) => s.dir),
+        ["up"]
+    ),
+    "MACD over zero once, after the turn"
+);
+const longRun = [...Array(220)].map((_, i) => 300 - i * 0.5).concat([...Array(60)].map((_, i) => 190 + i * 3));
+const lr = signals(
+    longRun,
+    longRun.map(() => 1)
+).filter((s) => s.kind === "long");
+ok(lr.length === 1 && lr[0].dir === "up" && lr[0].i > 220, `200-bar cross ${JSON.stringify(lr)}`);
 const fall = [...Array(60)].map((_, i) => 100 + Math.sin(i) * 2 - (i > 30 ? (i - 30) * 3 : 0));
 const rf2 = signals(
     fall,
@@ -223,6 +252,14 @@ ok(
     ).some((s) => s.kind === "supertrend" && s.dir === "down"),
     "supertrend flip"
 );
+// Chop (ADX low), then a steady fall: ADX rises through 25 once, with −DI leading.
+const chopFall = [...Array(60)].map((_, i) => 100 + (i % 2 ? 1 : -1)).concat([...Array(40)].map((_, i) => 98 - i * 2));
+const af = signals(
+    chopFall,
+    chopFall.map(() => 1000),
+    { o: chopFall, h: chopFall.map((c) => c + 1), l: chopFall.map((c) => c - 1) }
+).filter((s) => s.kind === "adx");
+ok(af.length === 1 && af[0].dir === "down" && af[0].i > 60, `a downtrend starting (ADX) ${JSON.stringify(af)}`);
 // A higher high on weaker momentum.
 const wave = [
     ...Array.from({ length: 60 }, (_, i) => 100 + i * 2),
