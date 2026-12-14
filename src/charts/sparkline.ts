@@ -1,10 +1,11 @@
 // The small graphics of a watchlist row: today's sparkline and the move badge (also used by the instrument panel).
 
-import { invLerp, lerp } from "../common/math";
+import { invLerp, lerp } from "../lib/math";
 import type { Series } from "../data/market";
-import { el, svg } from "../common/dom";
-import type { Direction } from "../common/format";
-import { fade, points } from "./shared";
+import { el, svg } from "../components/dom";
+import type { Direction } from "../lib/format";
+import { fade } from "./shared";
+import { points } from "../analysis/bars";
 
 const W = 120;
 const H = 40;

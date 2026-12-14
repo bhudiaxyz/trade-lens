@@ -29,10 +29,10 @@ import {
     WILLIAMS_BANDS,
     williamsR,
 } from "../analysis/indicators";
-import { invLerp, lerp } from "../common/math";
-import type { PaneStudy } from "../common/chart-options";
-import { svg } from "../common/dom";
-import { compact } from "../common/format";
+import { invLerp, lerp } from "../lib/math";
+import type { PaneStudy } from "../config/chart-options";
+import { svg } from "../components/dom";
+import { compact } from "../lib/format";
 import {
     barDate,
     barPaths,
@@ -46,9 +46,9 @@ import {
     ticks,
     TOP,
     W,
-    type Point,
     xAxis,
 } from "./shared";
+import { type Point } from "../analysis/bars";
 
 const H = 120;
 const BOTTOM = 8;

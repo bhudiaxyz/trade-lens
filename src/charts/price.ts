@@ -8,10 +8,10 @@
 import type { Range, Series } from "../data/market";
 import { bollinger, DAY_S, heikinAshi, levels, PERIODS, pivots, rebase } from "../analysis/indicators";
 import { type Signal, signalLabel } from "../analysis/signals";
-import { invLerp, lerp } from "../common/math";
-import { COMPARE_CLASSES, type Study } from "../common/chart-options";
-import { svg } from "../common/dom";
-import { type Direction, percent } from "../common/format";
+import { invLerp, lerp } from "../lib/math";
+import { COMPARE_CLASSES, type Study } from "../config/chart-options";
+import { svg } from "../components/dom";
+import { type Direction, percent } from "../lib/format";
 import { overlays } from "./overlays";
 import { pointerTools } from "./pointer";
 import {
@@ -24,9 +24,7 @@ import {
     path,
     barDate,
     hoverReadout,
-    type Point,
     type Reading,
-    points,
     RIGHT,
     logTicks,
     ticks,
@@ -35,6 +33,7 @@ import {
     W,
     xAxis,
 } from "./shared";
+import { type Point, points } from "../analysis/bars";
 
 const H = 320;
 const BOTTOM = 28; // room for time labels

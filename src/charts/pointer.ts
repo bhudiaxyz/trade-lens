@@ -2,9 +2,9 @@
 // pointer's height, and a drag across the plot that shades the bars between, labels the move and draws its
 // Fibonacci retracements. A click without a drag clears the shading.
 
-import { clamp, invLerp } from "../common/math";
-import { svg } from "../common/dom";
-import type { Direction } from "../common/format";
+import { clamp, invLerp } from "../lib/math";
+import { svg } from "../components/dom";
+import type { Direction } from "../lib/format";
 import { LEFT, RIGHT, TOP, W } from "./shared";
 
 const TAG_H = 18; // the price axis tag's height

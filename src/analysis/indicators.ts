@@ -62,8 +62,8 @@ function rangeOf(highs: number[], lows: number[], n: number): { hi: Line; lo: Li
     return { hi: highs.map((_, i) => at(highs, i, Math.max)), lo: lows.map((_, i) => at(lows, i, Math.min)) };
 }
 
-// Exponential smoothing with weight `k` on each new value, seeded with the first n values' simple average; nulls (another
-// indicator's warm-up) are skipped. An EMA weights by 2 / (n + 1), Wilder's average by 1 / n.
+// Exponential smoothing with weight `k` on each new value, seeded with the first n values' simple average; nulls
+// (another indicator's warm-up) are skipped. An EMA weights by 2 / (n + 1), Wilder's average by 1 / n.
 function smooth(values: Line, n: number, k: number): Line {
     let prev: number | null = null;
     let seen = 0;

@@ -65,7 +65,7 @@
     }
 }
 
-/* The boot splash covers the workspace as it loads after sign-in, then fades (sign-in.ts). */
+/* The boot splash covers the workspace as it loads after sign-in, then fades (app/sign-in.ts). */
 .splash.boot {
     position: fixed;
     inset: 0;

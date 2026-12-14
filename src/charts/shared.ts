@@ -1,15 +1,15 @@
 // Pieces shared by the SVG charts. Colour comes from CSS classes (.up, .down, .flat, .study-a, ...), so the charts
 // follow the theme.
 
-import type { Range, Series } from "../data/market";
+import type { Range } from "../data/market";
 
 import { isIntraday, type Line } from "../analysis/indicators";
-import { type Signal, signals } from "../analysis/signals";
-import { clamp, invLerp, lerp } from "../common/math";
+import type { Point } from "../analysis/bars";
+import { clamp, invLerp, lerp } from "../lib/math";
 
-import { svg } from "../common/dom";
+import { svg } from "../components/dom";
 
-import { chartDate, dayMonth, type Direction, fromUnix } from "../common/format";
+import { chartDate, dayMonth, type Direction, fromUnix } from "../lib/format";
 
 // The price chart and the panes under it share a width and side margins, so their time axes line up.
 export const W = 800;
@@ -27,30 +27,7 @@ const HOVER = "trade-lens:hover"; // CustomEvent<number | null>: the pointer's x
 
 let ids = 0; // gradient ids must be unique per document
 
-export type Point = { t: number; c: number; v: number; o: number; h: number; l: number }; // o, h, l: c if unknown
-
 export type Reading = { dots: [string, number | null][]; text: [string, string][]; note?: string }; // see hoverReadout
-
-// The points with a close, in order; providers leave gaps (null) for bars with no trade.
-export function points(series: Series): Point[] {
-    const out: Point[] = [];
-    series.t.forEach((t, i) => {
-        const c = series.c[i];
-        if (c == null) return;
-        const [o, h, l] = [series.o?.[i] ?? c, series.h?.[i] ?? c, series.l?.[i] ?? c];
-        out.push({ t, c, v: series.v[i] ?? 0, o, h: Math.max(h, o, c), l: Math.min(l, o, c) });
-    });
-    return out;
-}
-
-// The signals on a series' points, with gaps only where the source sends opens (points() fills them in otherwise).
-export function seriesSignals(series: Series, pts: Point[] = points(series)): Signal[] {
-    return signals(
-        pts.map((p) => p.c),
-        pts.map((p) => p.v),
-        series.o ? { o: pts.map((p) => p.o), h: pts.map((p) => p.h), l: pts.map((p) => p.l) } : undefined
-    );
-}
 
 // x for the i-th of n points across the plot.
 export const xAxis =

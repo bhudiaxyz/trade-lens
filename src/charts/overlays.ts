@@ -16,8 +16,8 @@ import {
     supertrend,
     vwap,
 } from "../analysis/indicators";
-import type { Study } from "../common/chart-options";
-import type { Point } from "./shared";
+import type { Study } from "../config/chart-options";
+import { type Point } from "../analysis/bars";
 
 const DAILY_PER_YEAR = 200; // bars a year above which they're daily, so SMA 200 is the 200-day average
 

@@ -1,12 +1,16 @@
-// Smoke tests for the pure code: the indicator and performance maths, signals, number formatting and the chart
-// option tables. Run with `npm run smoke` (Deno, so no test framework). Exits non-zero on the first failure.
+// Smoke tests for the pure code (lib/ and analysis/): the indicator and performance maths, signals, the backtest,
+// the daily figures, the screener's scan and the technical summary, number and date formatting, and the chart option
+// tables. Run with `npm run smoke` (Deno, so no test framework). Exits non-zero on the first failure.
 
 import * as I from "../src/analysis/indicators.ts";
 import { backtest } from "../src/analysis/backtest.ts";
 import { beta, correlation, periodReturn, seasonality, sharpe, trackRecord } from "../src/analysis/performance.ts";
 import { SIGNAL_CODES, SIGNAL_NAMES, signalLabel, signals } from "../src/analysis/signals.ts";
 import { RANGES } from "../src/supabase/functions/_shared/market/types.ts";
-import { INDICATORS, PANE_STUDIES, RANGE_LABELS, STUDY_GROUPS } from "../src/common/chart-options.ts";
+import { dailyStats, strength } from "../src/analysis/daily.ts";
+import { scan } from "../src/analysis/screener.ts";
+import { SUMMARY_GROUPS, summaryRows } from "../src/analysis/summary.ts";
+import { INDICATORS, PANE_STUDIES, RANGE_LABELS, STUDY_GROUPS } from "../src/config/chart-options.ts";
 import {
     chartDate,
     compact,
@@ -19,7 +23,7 @@ import {
     ratio,
     zoneLabel,
     zoneName,
-} from "../src/common/format.ts";
+} from "../src/lib/format.ts";
 
 const D = I.DAY_S;
 
@@ -391,5 +395,58 @@ ok(
     "a label for every range"
 );
 ok(same(SIGNAL_NAMES.map(([k]) => k).sort(), Object.keys(SIGNAL_CODES).sort()), "a name for every signal kind");
+
+// Relative strength, the screener's scan and the technical summary, on a year of steady daily rises.
+{
+    const days = Array.from({ length: 260 }, (_, i) => i * D);
+    const pt = (c: number, i: number, v = 0) => ({ t: days[i], c, v, o: c, h: c * 1.01, l: c * 0.99 });
+    const rising = days.map((_, i) => pt(100 * 1.001 ** i, i, 1000));
+    const level = days.map((_, i) => pt(100, i));
+    ok(near(strength(rising, level), 1.001 ** 63 - 1, 1e-9), `strength ${strength(rising, level)}`);
+    const series = (pts: typeof rising) => ({ t: pts.map((p) => p.t), c: pts.map((p) => p.c), v: pts.map((p) => p.v) });
+    const quote = (c: number, high: number, low: number) =>
+        ({ price: c, fiftyTwoWeekHigh: high, fiftyTwoWeekLow: low }) as Parameters<typeof summaryRows>[1];
+    const top = last(rising).c;
+    const item = (id: number) => ({ id, symbol: `S${id}`, name: "", kind: "stock", exchange: null, symbol_alt: null });
+    const hits = scan(
+        [item(1), item(2)],
+        [
+            { quote: quote(top, top, 90), series: series(rising) },
+            { quote: quote(100, 150, 50), series: series(level) },
+        ] as Parameters<typeof scan>[1],
+        null
+    );
+    ok(
+        same(
+            hits.order.map((i) => i.id),
+            [1]
+        ) && hits.hits.get(1)?.has("high") === true,
+        "scan: near a 52-week high"
+    );
+    const groups = summaryRows(rising, quote(top, top * 1.1, 90), { symbol: "IDX", pts: level }, []);
+    ok(
+        same(
+            groups.map(([g]) => g),
+            [...SUMMARY_GROUPS]
+        ),
+        `summary groups ${groups.map(([g]) => g)}`
+    );
+    ok(
+        groups[0][1].some(
+            ([k, v, dir]) => k === "Against IDX, 3 months" && v === percent(1.001 ** 63 - 1) && dir === "up"
+        ),
+        "summary: relative strength row"
+    );
+    ok(
+        !summaryRows(level, quote(100, 100, 100), null, []).some(([g]) => g === "Volume"),
+        "summary: no volume, no group"
+    );
+    const row = dailyStats(rising, quote(top, top * 1.25, 90), true, level);
+    ok(
+        near(row.fromHigh, -0.2) && near(row.relVol, 1) && near(row.rs, 1.001 ** 63 - 1, 1e-9) && row.atrPct != null,
+        `daily stats ${JSON.stringify(row)}`
+    );
+    ok(dailyStats(level, undefined, false, null).atrPct === null, "daily stats: no highs, no ATR");
+}
 
 console.log(`smoke: ${count} checks pass`);

@@ -1,4 +1,4 @@
-/* Dialogs: Settings (a menu and its pages), Help (the keyboard shortcuts), and ask() (ui/common/dialog.ts) in place of the browser's confirm and prompt */
+/* Dialogs: Settings (a menu and its pages), Help (the keyboard shortcuts), and ask() (components/dialog.ts) in place of the browser's confirm and prompt */
 
 .dialog {
     width: min(92vw, 22rem);
@@ -59,7 +59,7 @@
     margin: 0;
 }
 
-/* The part of a name that matches the search (searchFilter() in ui/common/dom.ts). */
+/* The part of a name that matches the search (searchFilter() in components/dom.ts). */
 .dialog mark {
     color: inherit;
     background: color-mix(in srgb, var(--study-a) 35%, transparent);
