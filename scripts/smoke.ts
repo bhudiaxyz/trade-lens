@@ -6,7 +6,7 @@ import { backtest } from "../src/analysis/backtest.ts";
 import { beta, correlation, periodReturn, seasonality, sharpe, trackRecord } from "../src/analysis/performance.ts";
 import { SIGNAL_CODES, SIGNAL_NAMES, signalLabel, signals } from "../src/analysis/signals.ts";
 import { RANGES } from "../src/supabase/functions/_shared/market/types.ts";
-import { INDICATORS, PANE_STUDIES, RANGE_LABELS, STUDY_GROUPS } from "../src/ui/common/chart-options.ts";
+import { INDICATORS, PANE_STUDIES, RANGE_LABELS, STUDY_GROUPS } from "../src/common/chart-options.ts";
 import {
     chartDate,
     compact,
@@ -19,7 +19,7 @@ import {
     ratio,
     zoneLabel,
     zoneName,
-} from "../src/ui/common/format.ts";
+} from "../src/common/format.ts";
 
 const D = I.DAY_S;
 

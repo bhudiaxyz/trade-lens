@@ -356,3 +356,27 @@ button.small {
 .compare-chips .drop {
     padding: 0.15rem 0.5rem;
 }
+
+/* A section that folds under its title (fold() in dom.ts); a fold inside one is a group, with a smaller title. */
+.fold > summary {
+    margin: 0 0 0.5rem;
+    font-size: var(--text-lg);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.fold > summary:focus-visible {
+    outline: 2px solid var(--signal);
+    outline-offset: 2px;
+}
+
+.fold .fold > summary {
+    margin: 0;
+    padding: 0.5rem 0;
+    font-size: inherit;
+    color: var(--muted);
+}
+
+.fold .fold + .fold {
+    border-top: 1px solid var(--row-rule);
+}

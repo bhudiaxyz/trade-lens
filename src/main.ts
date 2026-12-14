@@ -9,12 +9,12 @@ import "./styles/instrument.css";
 import "./styles/layout.css";
 import "./styles/dialog.css";
 import { supabase } from "./data/supabase";
-import { bootSplash, renderSignIn, topBar } from "./ui/sign-in";
-import { mountWatchlists } from "./ui/watchlists";
-import { el } from "./ui/common/dom";
-import { syncPreferences } from "./ui/common/preferences";
-import { writePlace } from "./ui/url";
-import { wordmark } from "./ui/emblem";
+import { bootSplash, renderSignIn, topBar } from "./sign-in";
+import { mountWatchlists } from "./watchlists";
+import { el } from "./common/dom";
+import { syncPreferences } from "./common/preferences";
+import { writePlace } from "./url";
+import { wordmark } from "./emblem";
 
 const BOOT_STAGES = 5; // settings, markets, watchlists, prices, workspace (the fonts)
 

@@ -501,10 +501,8 @@
     padding: 0.15rem 0.5rem;
 }
 
-/* The signal track record, the notes card: titled sections between the chart and the stats. */
-.track h3,
-.summary h3,
-.notes-card h3 {
+/* The signal track record and seasonality: titled sections between the chart and the stats (the others fold). */
+.track h3 {
     margin: 0 0 0.5rem;
     font-size: var(--text-lg);
     font-weight: 600;
@@ -542,7 +540,7 @@
     color: var(--down);
 }
 
-/* The technical summary: label and value pairs in two columns, as the stats. */
+/* The technical summary: groups that fold, each of label and value pairs in two columns, as the stats. */
 .summary dl {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
