@@ -1,7 +1,7 @@
 // Trade Lens dialogs: ask() for confirmations and short forms, and the pieces of a dialog of pages (Settings, Help):
 // the pages, their menu rows, a search page and the backdrop-click rule.
 
-import { button, el, searchFilter, svg } from "./dom";
+import { button, el, searchBox, searchFilter, searchIcon } from "./dom";
 
 export type Field = { label: string; value: string; maxlength?: number; autocomplete?: string };
 
@@ -42,16 +42,6 @@ export function page(
     return { section, heading };
 }
 
-// A magnifying glass, marking a row that opens a search.
-function searchIcon(): SVGSVGElement {
-    return svg(
-        "svg",
-        { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" },
-        svg("circle", { cx: 10.5, cy: 10.5, r: 6.5 }),
-        svg("path", { d: "M15.3 15.3 20 20", "stroke-linecap": "round" })
-    );
-}
-
 // A menu row: what it's for (after `icon`, if any), its current value, and an arrow to its page.
 export function menuItem(label: string, icon?: SVGSVGElement): { button: HTMLButtonElement; value: HTMLElement } {
     const value = el("span", { class: "value" });
@@ -87,7 +77,7 @@ export function searchPage(o: {
         o.title,
         o.back(item.button),
         o.done,
-        el("div", { class: "field" }, el("label", { for: o.id }, o.label), find),
+        el("div", { class: "field" }, el("label", { for: o.id }, o.label), searchBox(find)),
         o.list(o.items.map((it) => it.row)),
         noMatch
     );

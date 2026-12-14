@@ -6,7 +6,7 @@
 // returns and the other views come from them. Later fills flash a price that moved.
 
 import type { Client } from "../data/supabase";
-import { getQuotes, type Priced, type Range } from "../data/market";
+import { getDetail, getQuotes, type Priced, type Range } from "../data/market";
 import { atr, isIntraday, rebase } from "../analysis/indicators";
 import { PERIOD_LABELS, periodReturn, QUARTER_BARS } from "../analysis/performance";
 import { type Signal, SIGNAL_CODES, signalLabel, VOLUME_AVERAGE } from "../analysis/signals";
@@ -15,16 +15,27 @@ import { type Point, points, seriesSignals } from "./charts/shared";
 import { moveBadge, sparkline } from "./charts/sparkline";
 import { button, el, errorText, toggles } from "./common/dom";
 import { chartDate, direction, percent, price } from "./common/format";
-import { breadth, correlationMatrix, downloadCsv, heatmap, returnsTable, type RowStat } from "./list-views";
+import { LOCALE_CHANGED } from "./common/preferences";
+import {
+    breadth,
+    calendarTable,
+    correlationMatrix,
+    downloadCsv,
+    heatmap,
+    returnsTable,
+    type RowStat,
+} from "./list-views";
 
 // Daily bars over a year: enough for SMA 200 (breadth), returns back to 1Y, and every signal's warm-up.
 export const DAILY_RANGE: Range = "1y";
 
 export const RECENT_BARS = 5; // a week of sessions: the tags' and the screener's window
 
+const EVENT_FETCHES = 4; // the calendar's detail requests at once, so a long list doesn't flood the market function
+
 type Order = "list" | "gainers" | "losers" | "strength";
 
-type View = "quotes" | "returns" | "heatmap" | "correlation";
+type View = "quotes" | "returns" | "heatmap" | "correlation" | "calendar";
 
 const ORDERS: readonly [Order, string][] = [
     ["list", "List order"],
@@ -38,6 +49,7 @@ const VIEWS: readonly [View, string][] = [
     ["returns", "Returns"],
     ["heatmap", "Heatmap"],
     ["correlation", "Correlation"],
+    ["calendar", "Calendar"],
 ];
 
 let order: Order = "list"; // for the session, across lists
@@ -57,6 +69,7 @@ type Slot = {
     tag: HTMLElement;
     rs: HTMLElement;
     stat: RowStat;
+    retitle?: () => void; // the signal tag's tooltip, in the current date format
 };
 
 // Relative strength: the move over QUARTER_BARS against the benchmark's over the same days, as a fraction (0.05 is
@@ -192,7 +205,10 @@ export function quoteRows(
         if (view === "quotes") body.replaceChildren(ul);
         else if (view === "returns") body.replaceChildren(returnsTable(stats, on.open, daily));
         else if (view === "heatmap") body.replaceChildren(heatmap(stats, on.open, daily));
-        else body.replaceChildren(correlationMatrix(stats, daily));
+        else if (view === "calendar") {
+            if (!dated) void loadEvents();
+            body.replaceChildren(calendarTable(stats, on.open, dated === "done"));
+        } else body.replaceChildren(correlationMatrix(stats, daily));
         mark();
     }
     const views = toggles(
@@ -256,7 +272,6 @@ export function quoteRows(
                 slot.rs.hidden = false;
             }
             if (!d || !recent.length) return;
-            const when = chartDate(d.quote.timezone ?? undefined, false);
             const latest = recent[recent.length - 1];
             s.signal = signalLabel(latest);
             // Short on screen; screen readers get the latest signal in words instead of a triangle.
@@ -269,12 +284,33 @@ export function quoteRows(
                 ),
                 el("span", { class: "visually-hidden" }, `Signal: ${s.signal}`)
             );
-            slot.tag.title = recent.map((r) => `${when(pts[r.i].t)}: ${signalLabel(r)}`).join("\n");
+            slot.retitle = () => {
+                const when = chartDate(d.quote.timezone ?? undefined, false);
+                slot.tag.title = recent.map((r) => `${when(pts[r.i].t)}: ${signalLabel(r)}`).join("\n");
+            };
+            slot.retitle();
             slot.tag.hidden = false;
         });
         daily = true;
         if (order === "strength") arrange();
         render();
+    }
+
+    // Once per list, when the calendar is first opened: each instrument's stats, a few requests at a time.
+    let dated: "loading" | "done" | null = null;
+    async function loadEvents(): Promise<void> {
+        dated = "loading";
+        const queue = [...slots];
+        const worker = async () => {
+            for (let slot = queue.shift(); slot; slot = queue.shift())
+                slot.stat.events = await getDetail(db, slot.stat.item, "1d").then(
+                    (d) => d.stats,
+                    () => null
+                );
+        };
+        await Promise.all(Array.from({ length: EVENT_FETCHES }, worker));
+        dated = "done";
+        if (view === "calendar") render();
     }
 
     async function fill(): Promise<void> {
@@ -312,7 +348,7 @@ export function quoteRows(
             });
             if (order !== "list") arrange();
             // The other views redraw with the new moves; the correlation matrix uses only daily bars.
-            if (view === "quotes" || view === "correlation")
+            if (view === "quotes" || view === "correlation" || view === "calendar")
                 breadthLine.textContent = breadth(slots.map((s) => s.stat));
             else render();
             if (!tagged) void tag();
@@ -321,6 +357,14 @@ export function quoteRows(
             for (const slot of slots) if (slot.last.textContent === "…") slot.last.textContent = "—";
         }
     }
+
+    // A new date format re-dates the tags' tooltips and the views; rows taken off the page stop listening.
+    const relocale = () => {
+        if (!body.isConnected) return removeEventListener(LOCALE_CHANGED, relocale);
+        for (const slot of slots) slot.retitle?.();
+        render();
+    };
+    addEventListener(LOCALE_CHANGED, relocale);
 
     render();
     return {

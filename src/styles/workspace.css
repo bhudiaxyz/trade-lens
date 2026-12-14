@@ -147,7 +147,7 @@
     max-width: 36rem;
 }
 
-.search input {
+.search .search-box {
     flex: 1;
 }
 

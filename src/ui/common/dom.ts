@@ -29,6 +29,31 @@ export function svg<K extends keyof SVGElementTagNameMap>(
     return node;
 }
 
+// A magnifying glass, marking a search: a row that opens one, or a search box.
+export function searchIcon(): SVGSVGElement {
+    return svg(
+        "svg",
+        { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" },
+        svg("circle", { cx: 10.5, cy: 10.5, r: 6.5 }),
+        svg("path", { d: "M15.3 15.3 20 20", "stroke-linecap": "round" })
+    );
+}
+
+// A search box: the input with a magnifying glass inside its start, as every search field shows one, and × at its
+// end while there's text, which clears it (firing input, so the search follows) and puts the caret back.
+export function searchBox(input: HTMLInputElement): HTMLElement {
+    const clear = el("button", { type: "button", class: "clear", "aria-label": "Clear search", hidden: "" }, "×");
+    const sync = () => (clear.hidden = !input.value);
+    input.addEventListener("input", sync);
+    input.addEventListener("focus", sync); // code may set the value without an input event
+    clear.addEventListener("click", () => {
+        input.value = "";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.focus();
+    });
+    return el("div", { class: "search-box" }, searchIcon(), input, clear);
+}
+
 // A type=button button. `cls` picks from the shared button styles (components.css): quiet, primary, small, danger,
 // back; `attrs` adds any others (aria-label, title).
 export function button(text: string, onClick: () => void, cls = "quiet", attrs: Attrs = {}): HTMLButtonElement {

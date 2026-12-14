@@ -2,11 +2,24 @@
 // option tables. Run with `npm run smoke` (Deno, so no test framework). Exits non-zero on the first failure.
 
 import * as I from "../src/analysis/indicators.ts";
+import { backtest } from "../src/analysis/backtest.ts";
 import { beta, correlation, periodReturn, seasonality, sharpe, trackRecord } from "../src/analysis/performance.ts";
 import { SIGNAL_CODES, SIGNAL_NAMES, signalLabel, signals } from "../src/analysis/signals.ts";
 import { RANGES } from "../src/supabase/functions/_shared/market/types.ts";
 import { INDICATORS, PANE_STUDIES, RANGE_LABELS, STUDY_GROUPS } from "../src/ui/common/chart-options.ts";
-import { compact, percent, ratio } from "../src/ui/common/format.ts";
+import {
+    chartDate,
+    compact,
+    DATE_FORMATS,
+    date,
+    dayMonth,
+    marketTime,
+    setDateFormat,
+    percent,
+    ratio,
+    zoneLabel,
+    zoneName,
+} from "../src/ui/common/format.ts";
 
 const D = I.DAY_S;
 
@@ -167,6 +180,25 @@ const zsd = Math.sqrt((50 * (0.02 - zm) ** 2 + 50 * (-0.01 - zm) ** 2) / 99);
 ok(near(sharpe(zig), (zm / zsd) * Math.sqrt(252), 1e-6), `sharpe ${sharpe(zig)}`);
 ok(sharpe(zig.slice(0, 10)) === null, "sharpe on too few moves");
 
+// Backtest: buy at bar 1's open, sell at bar 3's, 0.1% each way; then a buy with no sell, valued at the last close.
+const tenUp = [100, 110, 121, 133.1, 146.41];
+const [test] = backtest(
+    [
+        { i: 0, kind: "ma", dir: "up" },
+        { i: 2, kind: "ma", dir: "down" },
+    ],
+    tenUp,
+    tenUp
+);
+ok(test.trades === 1 && test.hit === 1 && near(test.total, 1.21 * 0.999 ** 2 - 1), `backtest total ${test.total}`);
+ok(
+    near(test.exposure, 2 / 5) && near(test.drawdown, -0.001),
+    `backtest exposure ${test.exposure}, drawdown ${test.drawdown}`
+);
+const [open] = backtest([{ i: 1, kind: "ma", dir: "up" }], tenUp, tenUp);
+ok(open.trades === 1 && near(open.total, 1.21 * 0.999 - 1), `backtest open trade ${open.total}`);
+ok(!backtest([{ i: 1, kind: "ma", dir: "down" }], tenUp, tenUp).length, "backtest: no buys, no rows");
+
 // Signals.
 const vee = [...Array(80)].map((_, i) => 200 - i).concat([...Array(80)].map((_, i) => 121 + i * 2));
 const sv = signals(
@@ -293,6 +325,51 @@ ok(
 
 // Formatting (assumes an English locale for the separators).
 ok(ratio(-0.004) === "0.00" && ratio(-1.234) === "−1.23" && ratio(0.5) === "0.50", "ratio");
+const utc = chartDate("UTC", false);
+const jan29 = Date.UTC(2026, 0, 29) / 1000;
+ok(utc(jan29) === "29 Jan 2026", `default date ${utc(jan29)}`);
+ok(
+    same(
+        DATE_FORMATS.map((f) => chartDate("UTC", false, f)(jan29)),
+        ["29 Jan 2026", "29 Jan 26", "2026-01-29", "29/01/2026", "01/29/2026", "Jan 29, 2026"]
+    ),
+    "every date format"
+);
+setDateFormat("YYYY-MM-DD");
+ok(date(jan29, "UTC") === "2026-01-29" && dayMonth(jan29, "UTC") === "01-29", "the user's date format");
+setDateFormat("MMM DD, YYYY");
+ok(dayMonth(jan29, "UTC") === "Jan 29", "an axis day in the user's order");
+setDateFormat(DATE_FORMATS[0]);
+ok(
+    chartDate("Asia/Tokyo", true)(Date.UTC(2026, 11, 14, 23, 5) / 1000) === "14 Dec 2026 23:05" &&
+        marketTime(Date.UTC(2026, 11, 14, 21, 0) / 1000, "America/New_York") === "14 Dec 2026 16:00 EST (21:00 UTC)" &&
+        marketTime(Date.UTC(2026, 6, 14, 20, 0) / 1000, "America/New_York", "Europe/London") ===
+            "14 Jul 2026 16:00 EDT (21:00 BST)",
+    "times in UTC, 24-hour"
+);
+const [jan, jul] = [Date.UTC(2026, 0, 15, 12) / 1000, Date.UTC(2026, 6, 15, 12) / 1000];
+ok(
+    zoneName(jan, "Europe/London") === "GMT" &&
+        zoneName(jul, "Europe/London") === "BST" &&
+        zoneName(jan, "Australia/Sydney") === "AEDT" &&
+        zoneName(jul, "Australia/Sydney") === "AEST" &&
+        zoneName(jul, "Europe/Paris") === "CEST" &&
+        zoneName(jul, "Asia/Tokyo") === "JST" &&
+        zoneName(jan, "America/Santiago") === "CLST" &&
+        zoneName(jul, "America/Santiago") === "CLT" &&
+        zoneName(jul, "America/Phoenix") === "MST" &&
+        zoneName(jul, "America/Lima") === "PET" &&
+        zoneName(jul, "America/Argentina/Cordoba") === "Cordoba",
+    "time zone names"
+);
+ok(
+    zoneLabel("America/New_York") === "America/New_York (EST/EDT)" &&
+        zoneLabel("Asia/Tokyo") === "Asia/Tokyo (JST)" &&
+        zoneLabel("UTC") === "UTC" &&
+        zoneLabel("America/Argentina/Cordoba") === "America/Argentina/Cordoba",
+    "time zone labels"
+);
+ok(date(null) === "—" && date(Date.UTC(1987, 9, 19) / 1000, "UTC") === "19 Oct 1987", "date");
 ok(percent(0.0123) === "+1.23%" && percent(-0.05) === "−5.00%" && percent(0) === "0.00%", "percent");
 ok(
     compact(3.03e12) === "3.03tn" &&

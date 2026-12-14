@@ -9,7 +9,7 @@ import { clamp, invLerp, lerp } from "../../core/math";
 
 import { svg } from "../common/dom";
 
-import { chartDate, type Direction, fromUnix } from "../common/format";
+import { chartDate, dayMonth, type Direction, fromUnix } from "../common/format";
 
 // The price chart and the panes under it share a width and side margins, so their time axes line up.
 export const W = 800;
@@ -90,17 +90,16 @@ export function logTicks(lo: number, hi: number, count: number): number[] {
 }
 
 export function timeLabel(unix: number, range: Range, timeZone: string | undefined): string {
+    if (range === "1mo" || range === "6mo" || range === "ytd") return dayMonth(unix, timeZone);
     const o: Intl.DateTimeFormatOptions =
         range === "1d"
-            ? { hour: "2-digit", minute: "2-digit" }
+            ? { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }
             : range === "5d"
               ? { weekday: "short" }
-              : range === "1mo" || range === "6mo" || range === "ytd"
-                ? { day: "numeric", month: "short" }
-                : range === "1y"
-                  ? { month: "short" }
-                  : { year: "numeric" };
-    return fromUnix(unix).toLocaleString(undefined, { ...o, timeZone });
+              : range === "1y"
+                ? { month: "short" }
+                : { year: "numeric" };
+    return fromUnix(unix).toLocaleString(undefined, { ...o, timeZone: range === "1d" ? "UTC" : timeZone });
 }
 
 // A path through an indicator line, broken where it's null (warm-up).

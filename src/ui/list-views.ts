@@ -5,10 +5,11 @@
 import { PERIODS, sma } from "../analysis/indicators";
 import { correlation, type Period, PERIOD_LABELS, QUARTER_BARS } from "../analysis/performance";
 import { clamp } from "../core/math";
+import type { Stats } from "../data/market";
 import type { InstrumentSummary } from "../data/watchlists";
 import type { Point } from "./charts/shared";
 import { button, el, toggles } from "./common/dom";
-import { direction, percent, ratio } from "./common/format";
+import { date, direction, percent, ratio } from "./common/format";
 
 const CORRELATION_MAX = 12; // instruments in the matrix: more don't fit a panel
 
@@ -35,6 +36,7 @@ export type RowStat = {
     atrPct: number | null; // the average true range as a share of the price
     daily: Point[];
     signal: string | null; // the latest recent signal, in words
+    events?: Stats | null; // for the calendar: undefined until fetched, null if the source had none
 };
 
 export const COLUMNS: readonly [Column, string][] = [["1d", "1D"], ...PERIOD_LABELS];
@@ -138,6 +140,43 @@ export function returnsTable(stats: RowStat[], open: (item: InstrumentSummary) =
     };
     draw();
     return wrap;
+}
+
+// Each instrument's next earnings date and ex-dividend date, soonest earnings first; `ready` once they're fetched.
+export function calendarTable(stats: RowStat[], open: (item: InstrumentSummary) => void, ready: boolean): HTMLElement {
+    if (!ready) return el("p", { class: "hint" }, "Loading earnings and dividend dates…");
+    const soon = (s: RowStat) => s.events?.earningsDate ?? Infinity;
+    const rows = [...stats]
+        .sort((a, b) => soon(a) - soon(b))
+        .map((s) =>
+            el(
+                "tr",
+                {},
+                el(
+                    "th",
+                    { scope: "row" },
+                    openButton(
+                        s.item,
+                        open,
+                        "link",
+                        el("span", { class: "symbol" }, s.item.symbol),
+                        el("span", { class: "name" }, s.item.name)
+                    )
+                ),
+                el("td", {}, date(s.events?.earningsDate)),
+                el("td", {}, date(s.events?.exDividendDate)),
+                el("td", {}, s.events?.dividendYield != null ? percent(s.events.dividendYield).replace("+", "") : "—")
+            )
+        );
+    const head = ["Instrument", "Next earnings", "Ex-dividend", "Dividend yield"].map((h) =>
+        el("th", { scope: "col" }, h)
+    );
+    return el(
+        "div",
+        { class: "returns-scroll", tabindex: "0", role: "region", "aria-label": "Calendar" },
+        el("table", { class: "returns" }, el("thead", {}, el("tr", {}, ...head)), el("tbody", {}, ...rows)),
+        el("p", { class: "hint" }, "From the market source; an ex-dividend date may be the latest one, already past.")
+    );
 }
 
 // A tile per instrument, tinted green or red by its move over the chosen period, the biggest gains first.

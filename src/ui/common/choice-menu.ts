@@ -9,7 +9,7 @@
 // default comparison in Settings; styled by .choice-button and .choice-pop (src/styles/components.css).
 
 import { clamp } from "../../core/math";
-import { el } from "./dom";
+import { el, searchBox } from "./dom";
 
 const GAP = 4; // px between the button and the list, and kept from the screen's edges
 
@@ -59,7 +59,7 @@ export function choiceMenu(
         placeholder: "Search",
     });
     const list = el("ul", { id: `${id}-list`, role: "listbox", "aria-labelledby": `${id}-label` });
-    const pop = el("div", { class: "choice-pop", id: `${id}-pop`, popover: "" }, query, list);
+    const pop = el("div", { class: "choice-pop", id: `${id}-pop`, popover: "" }, searchBox(query), list);
     button.popoverTargetElement = pop;
 
     function move(i: number): void {
@@ -96,7 +96,14 @@ export function choiceMenu(
     }
     function filter(): void {
         const q = query.value.trim().toLowerCase();
-        visible = choices.flatMap(([, text], i) => (text.toLowerCase().includes(q) ? [i] : []));
+        // Matches at a word's start first ("est" finds "America/New_York (EST/EDT)" before "America/Creston"), each
+        // group in list order. rank: 0 a word's start, 1 inside a word, -1 no match.
+        const wordStart = new RegExp(`(^|[^a-z0-9])${q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
+        const rank = choices.map(([, text]) => {
+            const t = text.toLowerCase();
+            return !t.includes(q) ? -1 : wordStart.test(t) ? 0 : 1;
+        });
+        visible = choices.flatMap((_, i) => (rank[i] >= 0 ? [i] : [])).sort((a, b) => rank[a] - rank[b]);
         list.replaceChildren(
             ...visible.map((i) => {
                 const [v, text] = choices[i];

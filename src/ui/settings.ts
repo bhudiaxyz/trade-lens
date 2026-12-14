@@ -1,6 +1,6 @@
-// The Settings button (a cog) and its dialog: who is signed in, then a menu of Account (their name), Theme and Charts
-// (the default range, indicators and comparison index), each opening its own page in the same dialog and showing its
-// current value. Charts' indicators are a page per group (common/chart-options.ts), or found by name on a search page.
+// The Settings button (a cog) and its dialog: who is signed in, then a menu of Account (their name), Locale (their
+// time zone), Theme and Charts (the default range, indicators and comparison index), each opening its own page in the
+// same dialog and showing its current value. Charts' indicators are a page per group (common/chart-options.ts), or found by name on a search page.
 // Choices save as they're made (common/preferences.ts; the name in data/user-profile.ts).
 
 import type { User } from "@supabase/supabase-js";
@@ -12,6 +12,7 @@ import { INDICATOR_GROUPS, INDICATORS, RANGE_LABELS, type Study, type StudyInfo 
 import { choiceMenu } from "./common/choice-menu";
 import { menuItem, page, pagedDialog, searchPage } from "./common/dialog";
 import { el, errorText, svg } from "./common/dom";
+import { chartDate, DATE_FORMATS, type DateFormat, namedZone, zoneLabel } from "./common/format";
 import {
     applyTheme,
     saveCompare,
@@ -19,9 +20,13 @@ import {
     savedRange,
     savedStudies,
     savedTheme,
+    savedTimeZone,
+    savedDateFormat,
+    saveDateFormat,
     THEMES,
     saveRange,
     saveStudies,
+    saveTimeZone,
     type Theme,
 } from "./common/preferences";
 
@@ -78,6 +83,7 @@ export function settingsButton(db: Client, user: User): HTMLElement {
         el("p", { class: "email" }, user.email ?? "")
     );
     const account = menuItem("Account");
+    const locale = menuItem("Locale");
     const theme = menuItem("Theme");
     const charts = menuItem("Charts");
     const loadStatus = el("p", { class: "hint", role: "status", "aria-live": "polite" });
@@ -87,7 +93,7 @@ export function settingsButton(db: Client, user: User): HTMLElement {
         null,
         close,
         signedIn,
-        el("div", { class: "menu" }, account.button, theme.button, charts.button),
+        el("div", { class: "menu" }, account.button, locale.button, theme.button, charts.button),
         loadStatus
     );
     const toMenu = (from: HTMLElement): [string, () => void] => ["Settings", () => show(menu, from)];
@@ -122,6 +128,19 @@ export function settingsButton(db: Client, user: User): HTMLElement {
         }
         summarise();
     });
+    const zone = choiceMenu("setting-zone", (value) => {
+        saveTimeZone(value);
+        summarise();
+    });
+    // Only zones with an abbreviation, as the browser names them (so an alias such as Asia/Calcutta appears once),
+    // UTC first, then in name order; a saved zone from outside them stays listed so it shows as chosen.
+    const zones = Intl.supportedValuesOf("timeZone")
+        .filter((z) => z !== "UTC" && (namedZone(z) || z === savedTimeZone()))
+        .sort((a, b) => a.localeCompare(b, "en"));
+    zone.setChoices(
+        ["UTC", ...zones].map((z) => [z, zoneLabel(z)]),
+        savedTimeZone()
+    );
     const accountPage = page(
         "settings-account",
         "Account",
@@ -129,6 +148,44 @@ export function settingsButton(db: Client, user: User): HTMLElement {
         close,
         el("p", { class: "message" }, user.email ? `Signed in as ${user.email}` : "Signed in"),
         nameForm
+    );
+
+    // Locale: the time zone.
+    // Each format with today's date in it, so the choice shows what it does.
+    const dateFormat = el("select", { id: "setting-date", name: "date-format" });
+    const now = Date.now() / 1000;
+    dateFormat.append(
+        ...DATE_FORMATS.map((f) => el("option", { value: f }, `${f} (${chartDate(undefined, false, f)(now)})`))
+    );
+    dateFormat.value = savedDateFormat();
+    dateFormat.addEventListener("change", () => {
+        saveDateFormat(dateFormat.value as DateFormat);
+        summarise();
+    });
+    const localePage = page(
+        "settings-locale",
+        "Locale",
+        toMenu(locale.button),
+        close,
+        el(
+            "div",
+            { class: "field" },
+            el("label", { for: "setting-zone", id: "setting-zone-label" }, "Time zone"),
+            zone.button,
+            zone.pop,
+            el(
+                "p",
+                { class: "hint" },
+                "Shown in brackets after a quote's exchange time (As of, Closed). Times on charts and in the price history stay in UTC."
+            )
+        ),
+        el(
+            "div",
+            { class: "field" },
+            el("label", { for: "setting-date" }, "Date format"),
+            dateFormat,
+            el("p", { class: "hint" }, "How dates show everywhere: charts, tables, lists and quotes.")
+        )
     );
 
     // Theme.
@@ -276,8 +333,9 @@ export function settingsButton(db: Client, user: User): HTMLElement {
         )
     );
 
-    add(menu, accountPage, themePage, chartsPage, search.page, ...groups.map(({ groupPage }) => groupPage));
+    add(menu, accountPage, localePage, themePage, chartsPage, search.page, ...groups.map(({ groupPage }) => groupPage));
     account.button.addEventListener("click", () => show(accountPage));
+    locale.button.addEventListener("click", () => show(localePage));
     theme.button.addEventListener("click", () => show(themePage));
     charts.button.addEventListener("click", () => show(chartsPage));
 
@@ -287,6 +345,7 @@ export function settingsButton(db: Client, user: User): HTMLElement {
         who.textContent = name;
         who.hidden = !profile;
         account.value.textContent = name || "Add your name";
+        locale.value.textContent = `${zoneLabel(savedTimeZone())} · ${savedDateFormat()}`;
         theme.value.textContent = THEME_LABELS[savedTheme()];
         const rangeLabel = RANGE_LABELS.find(([r]) => r === savedRange())?.[1] ?? "";
         const on = INDICATORS.filter(([s]) => studies.has(s)).map(([, label]) => label);

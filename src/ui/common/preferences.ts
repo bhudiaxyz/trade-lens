@@ -1,4 +1,4 @@
-// The user's preferences: theme, default chart range and default indicators, which the Settings dialog
+// The user's preferences: theme, time zone, default chart range and default indicators, which the Settings dialog
 // (settings.ts) changes, and the last benchmark chosen on a chart. The rest of the app reads them here. They're
 // kept in localStorage on this device and, while signed in, in the user's account too (data/user-preferences.ts),
 // so they follow the user to other devices.
@@ -8,11 +8,16 @@ import type { Client } from "../../data/supabase";
 import type { InstrumentSummary } from "../../data/watchlists";
 import { loadPreferences, savePreference } from "../../data/user-preferences";
 import { INDICATORS, RANGE_LABELS, type Study } from "./chart-options";
+import { DATE_FORMATS, type DateFormat, setDateFormat } from "./format";
 
 // Preference names, as the account stores them; localStorage keys are these with this prefix.
 const STORAGE_PREFIX = "trade-lens:";
 
 const THEME = "theme"; // trade-lens:theme is also read by the inline script in index.html, before first paint
+
+const TIME_ZONE = "timezone"; // an IANA name
+
+const DATE_FORMAT = "date-format"; // one of DATE_FORMATS
 
 const RANGE = "chart-range";
 
@@ -20,7 +25,9 @@ const STUDIES = "chart-studies";
 
 const COMPARE = "chart-compare"; // a catalogue instrument id
 
-const SYNCED = [THEME, RANGE, STUDIES, COMPARE];
+const SYNCED = [THEME, TIME_ZONE, DATE_FORMAT, RANGE, STUDIES, COMPARE];
+
+const DEFAULT_TIME_ZONE = "UTC";
 
 const DEFAULT_RANGE: Range = "1y";
 
@@ -30,6 +37,9 @@ const FALLBACK_BENCHMARK = "SPX"; // the benchmark when Settings has no default 
 
 // Fired on window when the default indicators change, so an open chart can follow.
 export const STUDIES_CHANGED = "trade-lens:studies-changed";
+
+// Fired on window when the time zone or date format changes, so an open panel's dates and times follow.
+export const LOCALE_CHANGED = "trade-lens:locale-changed";
 
 export const THEMES = ["dark", "light", "terminal", "midnight", "paper", "contrast"] as const; // theme.css, index.html
 
@@ -92,6 +102,7 @@ export async function syncPreferences(db: Client | null): Promise<void> {
         }
     }
     paintTheme(savedTheme());
+    setDateFormat(savedDateFormat());
 }
 
 export function savedTheme(): Theme {
@@ -101,6 +112,33 @@ export function savedTheme(): Theme {
 export function applyTheme(theme: Theme): void {
     paintTheme(theme);
     save(THEME, theme);
+}
+
+// The zone a quote's time is also shown in (beside the exchange's); one the browser doesn't know falls back to UTC.
+export function savedTimeZone(): string {
+    const stored = load(TIME_ZONE);
+    if (!stored) return DEFAULT_TIME_ZONE;
+    try {
+        new Intl.DateTimeFormat("en-US", { timeZone: stored });
+        return stored;
+    } catch {
+        return DEFAULT_TIME_ZONE;
+    }
+}
+
+export function saveTimeZone(timeZone: string): void {
+    save(TIME_ZONE, timeZone);
+    dispatchEvent(new Event(LOCALE_CHANGED));
+}
+
+export function savedDateFormat(): DateFormat {
+    return DATE_FORMATS.find((f) => f === load(DATE_FORMAT)) ?? DATE_FORMATS[0];
+}
+
+export function saveDateFormat(format: DateFormat): void {
+    setDateFormat(format);
+    save(DATE_FORMAT, format);
+    dispatchEvent(new Event(LOCALE_CHANGED));
 }
 
 // The range a price chart opens on.
@@ -141,3 +179,5 @@ export function benchmarkIn(indices: InstrumentSummary[]): InstrumentSummary | n
 export function saveCompare(id: number | null): void {
     save(COMPARE, id == null ? "" : String(id));
 }
+
+setDateFormat(savedDateFormat()); // this device's, until sign-in brings the account's

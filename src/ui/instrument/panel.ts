@@ -8,6 +8,7 @@ import type { Client } from "../../data/supabase";
 import { listIndices, type InstrumentSummary, type Watchlist } from "../../data/watchlists";
 import { getDetail, getQuotes, QUOTE_TTL_MS, type DetailResponse, type Range } from "../../data/market";
 import { atr } from "../../analysis/indicators";
+import { backtest } from "../../analysis/backtest";
 import { AHEAD_BARS, type Month, seasonality, trackRecord } from "../../analysis/performance";
 import { INDICATORS, PANE_STUDIES, RANGE_LABELS, type Study, STUDY_GROUPS } from "../common/chart-options";
 import { studyPane } from "../charts/panes";
@@ -17,9 +18,17 @@ import { moveBadge } from "../charts/sparkline";
 import { button, el, errorText, statusLine, toggles, typing } from "../common/dom";
 import { choiceMenu } from "../common/choice-menu";
 import { change, currencyLabel, direction, marketTime, percent, price, venue } from "../common/format";
-import { historyTable, rangeBars, seasonTable, statsGrid, summaryCard, trackTable } from "./tables";
+import { backtestTable, historyTable, rangeBars, seasonTable, statsGrid, summaryCard, trackTable } from "./tables";
 import { notesCard } from "./notes";
-import { benchmarkIn, savedCompare, savedRange, savedStudies, STUDIES_CHANGED } from "../common/preferences";
+import {
+    benchmarkIn,
+    savedCompare,
+    savedRange,
+    savedStudies,
+    savedTimeZone,
+    STUDIES_CHANGED,
+    LOCALE_CHANGED,
+} from "../common/preferences";
 import { DAILY_RANGE } from "../quote-rows";
 import { setTitle } from "../url";
 
@@ -172,6 +181,16 @@ export function renderInstrument(
         },
         { signal: lifetime.signal }
     );
+    // The time zone or date format changed: the quote line, the chart's readout and the tables follow.
+    addEventListener(
+        LOCALE_CHANGED,
+        () => {
+            if (last) renderQuote(last);
+            renderStats();
+            redraw();
+        },
+        { signal: lifetime.signal }
+    );
 
     const money = (currency: string | null) => (v: number | null | undefined, digits?: number) =>
         price(v, currency, instrument.kind, digits);
@@ -300,7 +319,7 @@ export function renderInstrument(
                   )
                 : el("span", { class: "move flat" }, "—");
         const when = q.marketTime
-            ? `${q.marketOpen ? "As of" : "Closed:"} ${marketTime(q.marketTime, q.timezone)}`
+            ? `${q.marketOpen ? "As of" : "Closed:"} ${marketTime(q.marketTime, q.timezone, savedTimeZone())}`
             : "";
         // The tab's title carries the price, so it can be watched from another tab.
         const pct = q.price != null && q.previousClose ? percent((q.price - q.previousClose) / q.previousClose) : "";
@@ -352,6 +371,15 @@ export function renderInstrument(
                         pts.map((p) => p.c)
                     ),
                     AHEAD_BARS
+                ),
+                el("h3", {}, "Signal backtest"),
+                backtestTable(
+                    backtest(
+                        found,
+                        pts.map((p) => p.o),
+                        pts.map((p) => p.c)
+                    ),
+                    pts.length ? pts[pts.length - 1].c / pts[0].c - 1 : 0
                 )
             );
         } else trackBox.replaceChildren();

@@ -5,7 +5,7 @@
 import { type Found, searchMarket } from "../data/market";
 import type { Client } from "../data/supabase";
 import { catalogueFound, type InstrumentSummary as Summary, searchInstruments } from "../data/watchlists";
-import { button, el, errorText } from "./common/dom";
+import { button, el, errorText, searchBox } from "./common/dom";
 
 export const SEARCH_ID = "instrument-search"; // the field, which "/" focuses (watchlists.ts)
 
@@ -39,7 +39,7 @@ export function instrumentSearch(
         "form",
         { class: "search", role: "search" },
         el("label", { for: SEARCH_ID, class: "visually-hidden" }, `Find instruments to add to ${listName}`),
-        query,
+        searchBox(query),
         el("button", { type: "submit" }, "Search")
     );
 

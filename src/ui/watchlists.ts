@@ -47,11 +47,13 @@ export async function mountWatchlists(
     let rows: QuoteRows | null = null;
     let filling: Promise<void> = Promise.resolve(); // the latest rows' first fill
     let releasePanel: (() => void) | null = null;
-    // The screener: every instrument in the user's lists with a recent signal or near a 52-week extreme, found when
+    // The screener: every instrument in the user's lists (and the curated ones, with `wide`) with a recent signal or near a 52-week extreme, found when
     // it's opened, with what it was found for. Read only.
     const screener: Watchlist = { id: 0, slug: SCREENER_SLUG, name: "Screener", items: [] };
     let hits = new Map<number, Set<Screen>>();
     let scanned = false;
+    let wide = false; // the screener scans the curated lists too
+    let scans = 0; // the latest scan, so an earlier one that ends later is dropped
     let indices: Summary[] = []; // for the relative strength benchmark
     const alive = new AbortController(); // ends with the view (see the refresh timer)
 
@@ -153,13 +155,17 @@ export async function mountWatchlists(
 
     // Fills the screener from the user's instruments, each once (screener.ts).
     async function scan(table: HTMLElement): Promise<void> {
-        status.textContent = "Scanning your watchlists for signals…";
+        const scope = wide ? "your watchlists and the curated lists" : "your watchlists";
+        status.textContent = `Scanning ${scope} for signals…`;
+        const run = ++scans;
         const unique = new Map<number, Summary>();
-        for (const list of lists) if (!list.slug) for (const item of list.items) unique.set(item.id, item);
+        for (const list of lists)
+            if (list !== screener && (wide || !list.slug)) for (const item of list.items) unique.set(item.id, item);
         const items = [...unique.values()];
         try {
             const bench = benchmarkIn(indices);
             const daily = await getQuotes(db, bench ? [...items, bench] : items, DAILY_RANGE);
+            if (run !== scans) return;
             const found = screen(items, daily, bench);
             hits = found.hits;
             screener.items = found.order;
@@ -168,11 +174,11 @@ export async function mountWatchlists(
             if (selected() !== screener || !table.isConnected) return;
             status.textContent = screener.items.length
                 ? ""
-                : `Nothing in your watchlists' ${items.length} instruments to show: no signals in the last ${RECENT_BARS} sessions, none near a 52-week high or low, and no leaders.`;
+                : `Nothing in ${scope}' ${items.length} instruments to show: no signals in the last ${RECENT_BARS} sessions, none near a 52-week high or low, and no leaders.`;
             renderTable(table, screened());
             readUrl(); // a bookmarked instrument can open now
         } catch (error) {
-            status.textContent = `Signals aren't available: ${errorText(error)}`;
+            if (run === scans) status.textContent = `Signals aren't available: ${errorText(error)}`;
         }
     }
 
@@ -285,13 +291,24 @@ export async function mountWatchlists(
                 }
             );
             filters.group.classList.add("screens", "small");
+            const scope = toggles(
+                "Scope",
+                [[true, "Curated lists too"]],
+                () => wide,
+                () => {
+                    wide = !wide;
+                    void scan(table);
+                }
+            );
+            scope.group.classList.add("small");
             view.replaceChildren(
                 el("div", { class: "list-head" }, el("h2", { id: "list-title", tabindex: "-1" }, list.name)),
                 el(
                     "p",
                     { class: "hint" },
-                    `Instruments in your watchlists with a signal in the last ${RECENT_BARS} sessions, within ${NEAR_52W * 100}% of a 52-week high or low, or among the strongest quarter against the benchmark (leaders); latest signal first. Pick screens to narrow it down; hover over a tag for its signals.`
+                    `Instruments in your watchlists (and the curated lists, if you pick them) with a signal in the last ${RECENT_BARS} sessions, within ${NEAR_52W * 100}% of a 52-week high or low, or among the strongest quarter against the benchmark (leaders); latest signal first. Pick screens to narrow it down; hover over a tag for its signals.`
                 ),
+                scope.group,
                 filters.group,
                 status,
                 table

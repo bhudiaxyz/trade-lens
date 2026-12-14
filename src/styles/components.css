@@ -217,6 +217,56 @@ button.small {
     box-shadow: 0 12px 32px var(--shadow);
 }
 
+/* searchBox(): the icon sits over the input's start, which leaves it room. */
+.search-box {
+    position: relative;
+    display: grid;
+}
+
+.search-box .icon {
+    position: absolute;
+    left: 0.6rem;
+    top: 50%;
+    width: 1.1rem;
+    height: 1.1rem;
+    transform: translateY(-50%);
+    color: var(--muted);
+    pointer-events: none;
+}
+
+.search-box input {
+    padding-left: 2.1rem;
+    padding-right: 2.1rem;
+}
+
+/* searchBox() draws its own ×; the browser's on type=search would make two. */
+.search-box input::-webkit-search-cancel-button {
+    appearance: none;
+}
+
+.search-box .clear {
+    position: absolute;
+    right: 0.3rem;
+    top: 50%;
+    transform: translateY(-50%);
+    min-width: 2rem;
+    min-height: 2rem;
+    padding: 0;
+    font-size: var(--text-lg);
+    line-height: 1;
+    color: var(--muted);
+    background: none;
+    border: none;
+}
+
+.search-box .clear:hover {
+    color: var(--text);
+}
+
+.search-box .clear[hidden] {
+    display: none;
+}
+
 .choice-pop:not(:popover-open) {
     display: none; /* display: grid above would otherwise show it closed */
 }

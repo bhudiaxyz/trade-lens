@@ -2,6 +2,7 @@
 // ranges, the key stats grid, the price history, what followed each kind of signal on the chart, a technical summary
 // from the daily bars, and the average move by calendar month.
 
+import { type Backtest, TRADE_COST } from "../../analysis/backtest";
 import { drawdown, isIntraday, macd, PERIODS, rsi, RSI_BANDS, sma, volatility } from "../../analysis/indicators";
 import {
     beta,
@@ -17,7 +18,7 @@ import { clamp } from "../../core/math";
 import type { DetailResponse, Quote } from "../../data/market";
 import type { Point } from "../charts/shared";
 import { el } from "../common/dom";
-import { change, compact, date, direction, marketTime, MONTHS, percent, ratio } from "../common/format";
+import { change, chartDate, compact, date, direction, MONTHS, percent, ratio } from "../common/format";
 
 const SEASON_FULL = 0.05; // a month's average move that tints its cell fully
 const SEASON_TINT = 60; // that tint, in percent of the direction's colour
@@ -97,7 +98,8 @@ export function statsGrid(d: DetailResponse, money: Money, risk: [string, string
 // Each bar of the range, newest first: when, close, change on the bar before, volume. Scrolls inside its box.
 export function historyTable(d: DetailResponse, money: Money): HTMLElement {
     const tz = d.quote.timezone;
-    const when = isIntraday(d.series.t) ? (t: number) => marketTime(t, tz) : (t: number) => date(t, tz ?? undefined);
+    const intraday = isIntraday(d.series.t);
+    const when = intraday ? chartDate(undefined, true) : (t: number) => date(t, tz ?? undefined);
     const rows: HTMLTableRowElement[] = [];
     let prev: number | null = null;
     d.series.t.forEach((t, i) => {
@@ -118,7 +120,9 @@ export function historyTable(d: DetailResponse, money: Money): HTMLElement {
         );
         prev = c;
     });
-    const head = ["Date", "Close", "Change", "Change %", "Volume"].map((h) => el("th", { scope: "col" }, h));
+    const head = [intraday ? "Time (UTC)" : "Date", "Close", "Change", "Change %", "Volume"].map((h) =>
+        el("th", { scope: "col" }, h)
+    );
     return el(
         "div",
         { class: "history-scroll", tabindex: "0", role: "region", "aria-label": "Price history" },
@@ -154,6 +158,38 @@ export function trackTable(records: Record[], ahead: number): HTMLElement {
         { class: "track-record" },
         el("table", {}, el("thead", {}, el("tr", {}, ...head)), el("tbody", {}, ...rows)),
         el("p", { class: "hint" }, "What followed past signals on this chart's range. It isn't a forecast or advice.")
+    );
+}
+
+// Each kind of signal traded long from an up signal to the next down one, against holding through the chart's bars.
+export function backtestTable(results: Backtest[], hold: number): HTMLElement {
+    if (!results.length) return el("p", { class: "hint" }, "No up signals on this chart to trade yet.");
+    const head = ["Signal", "Trades", "Won", "Average trade", "Total return", "Largest drop", "Time in market"].map(
+        (h) => el("th", { scope: "col" }, h)
+    );
+    const move = (v: number) => el("td", { class: `dir ${direction(1, 1 + v)}` }, percent(v));
+    const rows = results.map((r) =>
+        el(
+            "tr",
+            {},
+            el("th", { scope: "row" }, signalType(r.kind, "up")),
+            el("td", {}, String(r.trades)),
+            el("td", {}, `${Math.round(r.hit * 100)}%`),
+            move(r.average),
+            move(r.total),
+            move(r.drawdown),
+            el("td", {}, `${Math.round(r.exposure * 100)}%`)
+        )
+    );
+    return el(
+        "div",
+        { class: "track-record" },
+        el("table", {}, el("thead", {}, el("tr", {}, ...head)), el("tbody", {}, ...rows)),
+        el(
+            "p",
+            { class: "hint" },
+            `Buying at the open after an up signal and selling at the open after the next down one, ${TRADE_COST * 100}% each way. Holding through the same bars: ${percent(hold)}. Past bars only; it isn't a forecast or advice.`
+        )
     );
 }
 
