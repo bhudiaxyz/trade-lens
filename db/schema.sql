@@ -23,66 +23,6 @@ BEGIN;
 
 CREATE SCHEMA IF NOT EXISTS trade_lens;
 
--- ============== trade_lens.user_profile ==============
-
--- One row per user, made when their account is created (trade_lens_new_user below); they add their name in the app,
--- so the names are NULL until then. Watchlists hang off it.
-CREATE TABLE IF NOT EXISTS trade_lens.user_profile (
-    user_id    UUID PRIMARY KEY DEFAULT auth.uid() REFERENCES auth.users (id) ON DELETE CASCADE,
-    first_name TEXT CHECK (length(btrim(first_name)) BETWEEN 1 AND 100),
-    last_name  TEXT CHECK (length(btrim(last_name)) BETWEEN 1 AND 100),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
--- The database keeps the timestamps, whoever writes the row (a client, the SQL editor, the service role): created_at
--- never changes after the insert, and updated_at is the time of the latest update.
-CREATE OR REPLACE FUNCTION trade_lens.touch_updated_at() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
-BEGIN
-    NEW.created_at := OLD.created_at;
-    NEW.updated_at := now();
-    RETURN NEW;
-END $$;
-
-DROP TRIGGER IF EXISTS user_profile_updated_at ON trade_lens.user_profile;
-CREATE TRIGGER user_profile_updated_at BEFORE UPDATE ON trade_lens.user_profile
-    FOR EACH ROW EXECUTE FUNCTION trade_lens.touch_updated_at();
-
--- Every account gets a profile as it's created. SECURITY DEFINER because the insert happens during sign-up, before
--- the user has a session to pass the row-level security check with; it inserts only the new account's own row.
-CREATE OR REPLACE FUNCTION trade_lens.create_user_profile() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path = '' AS $$
-BEGIN
-    INSERT INTO trade_lens.user_profile (user_id) VALUES (NEW.id) ON CONFLICT (user_id) DO NOTHING;
-    RETURN NEW;
-END $$;
-
-DROP TRIGGER IF EXISTS trade_lens_new_user ON auth.users;
-CREATE TRIGGER trade_lens_new_user AFTER INSERT ON auth.users
-    FOR EACH ROW EXECUTE FUNCTION trade_lens.create_user_profile();
-
--- Accounts made before the trigger existed.
-INSERT INTO trade_lens.user_profile (user_id) SELECT id FROM auth.users ON CONFLICT (user_id) DO NOTHING;
-
--- ============== trade_lens.user_preference ==============
-
--- A user's settings that follow them between devices, one row per named preference ('theme', 'chart-range', ...).
--- The app decides the names and what the values mean; here they're only bounded. Same rules as user_profile: the
--- user reads and sets their own, can't delete them (they go with the account), and the timestamps are the
--- database's.
-CREATE TABLE IF NOT EXISTS trade_lens.user_preference (
-    user_id          UUID NOT NULL DEFAULT auth.uid() REFERENCES trade_lens.user_profile (user_id) ON DELETE CASCADE,
-    preference       TEXT NOT NULL CHECK (preference ~ '^[a-z][a-z0-9-]{0,63}$'),
-    preference_value TEXT NOT NULL CHECK (length(preference_value) <= 1000),
-    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (user_id, preference)
-);
-
-DROP TRIGGER IF EXISTS user_preference_updated_at ON trade_lens.user_preference;
-CREATE TRIGGER user_preference_updated_at BEFORE UPDATE ON trade_lens.user_preference
-    FOR EACH ROW EXECUTE FUNCTION trade_lens.touch_updated_at();
-
 -- ============== trade_lens.instrument ==============
 
 CREATE TABLE IF NOT EXISTS trade_lens.instrument (
@@ -177,44 +117,6 @@ DROP TRIGGER IF EXISTS instrument_updated_at ON trade_lens.instrument;
 CREATE TRIGGER instrument_updated_at BEFORE UPDATE ON trade_lens.instrument
     FOR EACH ROW EXECUTE FUNCTION trade_lens.touch_updated_at();
 
-
--- ============== trade_lens.watchlist ==============
-
-CREATE TABLE IF NOT EXISTS trade_lens.watchlist (
-    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id    UUID NOT NULL DEFAULT auth.uid() REFERENCES trade_lens.user_profile (user_id) ON DELETE CASCADE,
-    name       TEXT NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 80),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (user_id, name)
-);
-
--- Earlier versions keyed watchlists on owner (a reference to auth.users). Move them onto user_id and user_profile
--- in place, keeping every row; every owner has a profile by now (the backfill above).
-DO $$
-BEGIN
-    IF EXISTS (SELECT 1 FROM information_schema.columns
-               WHERE table_schema = 'trade_lens' AND table_name = 'watchlist' AND column_name = 'owner') THEN
-        ALTER TABLE trade_lens.watchlist RENAME COLUMN owner TO user_id;
-        ALTER TABLE trade_lens.watchlist DROP CONSTRAINT watchlist_owner_fkey;
-        ALTER TABLE trade_lens.watchlist ADD CONSTRAINT watchlist_user_id_fkey
-            FOREIGN KEY (user_id) REFERENCES trade_lens.user_profile (user_id) ON DELETE CASCADE;
-        ALTER TABLE trade_lens.watchlist RENAME CONSTRAINT watchlist_owner_name_key TO watchlist_user_id_name_key;
-    END IF;
-END $$;
-
--- ============== trade_lens.watchlist_item ==============
-
--- An item belongs to its watchlist's user; the "own rows" policy below checks that through watchlist_id.
-CREATE TABLE IF NOT EXISTS trade_lens.watchlist_item (
-    watchlist_id  BIGINT NOT NULL REFERENCES trade_lens.watchlist (id) ON DELETE CASCADE,
-    instrument_id BIGINT NOT NULL REFERENCES trade_lens.instrument (id) ON DELETE CASCADE,
-    added_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (watchlist_id, instrument_id)
-);
-
--- The primary key covers the watchlist side; this one stops deleting an instrument scanning every item.
-CREATE INDEX IF NOT EXISTS watchlist_item_instrument ON trade_lens.watchlist_item (instrument_id);
-
 -- ============== trade_lens.catalogue_watchlist ==============
 
 -- Curated, global catalogue watchlists. These are application-wide editorial lists, not owned by users.
@@ -253,6 +155,66 @@ DROP TRIGGER IF EXISTS catalogue_watchlist_updated_at ON trade_lens.catalogue_wa
 CREATE TRIGGER catalogue_watchlist_updated_at BEFORE UPDATE ON trade_lens.catalogue_watchlist
     FOR EACH ROW EXECUTE FUNCTION trade_lens.touch_updated_at();
 
+-- ============== trade_lens.user_profile ==============
+
+-- One row per user, made when their account is created (trade_lens_new_user below); they add their name in the app,
+-- so the names are NULL until then. Watchlists hang off it.
+CREATE TABLE IF NOT EXISTS trade_lens.user_profile (
+    user_id    UUID PRIMARY KEY DEFAULT auth.uid() REFERENCES auth.users (id) ON DELETE CASCADE,
+    first_name TEXT CHECK (length(btrim(first_name)) BETWEEN 1 AND 100),
+    last_name  TEXT CHECK (length(btrim(last_name)) BETWEEN 1 AND 100),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- The database keeps the timestamps, whoever writes the row (a client, the SQL editor, the service role): created_at
+-- never changes after the insert, and updated_at is the time of the latest update.
+CREATE OR REPLACE FUNCTION trade_lens.touch_updated_at() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+    NEW.created_at := OLD.created_at;
+    NEW.updated_at := now();
+    RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS user_profile_updated_at ON trade_lens.user_profile;
+CREATE TRIGGER user_profile_updated_at BEFORE UPDATE ON trade_lens.user_profile
+    FOR EACH ROW EXECUTE FUNCTION trade_lens.touch_updated_at();
+
+-- Every account gets a profile as it's created. SECURITY DEFINER because the insert happens during sign-up, before
+-- the user has a session to pass the row-level security check with; it inserts only the new account's own row.
+CREATE OR REPLACE FUNCTION trade_lens.create_user_profile() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = '' AS $$
+BEGIN
+    INSERT INTO trade_lens.user_profile (user_id) VALUES (NEW.id) ON CONFLICT (user_id) DO NOTHING;
+    RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS trade_lens_new_user ON auth.users;
+CREATE TRIGGER trade_lens_new_user AFTER INSERT ON auth.users
+    FOR EACH ROW EXECUTE FUNCTION trade_lens.create_user_profile();
+
+-- Accounts made before the trigger existed.
+INSERT INTO trade_lens.user_profile (user_id) SELECT id FROM auth.users ON CONFLICT (user_id) DO NOTHING;
+
+-- ============== trade_lens.user_preference ==============
+
+-- A user's settings that follow them between devices, one row per named preference ('theme', 'chart-range', ...).
+-- The app decides the names and what the values mean; here they're only bounded. Same rules as user_profile: the
+-- user reads and sets their own, can't delete them (they go with the account), and the timestamps are the
+-- database's.
+CREATE TABLE IF NOT EXISTS trade_lens.user_preference (
+    user_id          UUID NOT NULL DEFAULT auth.uid() REFERENCES trade_lens.user_profile (user_id) ON DELETE CASCADE,
+    preference       TEXT NOT NULL CHECK (preference ~ '^[a-z][a-z0-9-]{0,63}$'),
+    preference_value TEXT NOT NULL CHECK (length(preference_value) <= 1000),
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, preference)
+);
+
+DROP TRIGGER IF EXISTS user_preference_updated_at ON trade_lens.user_preference;
+CREATE TRIGGER user_preference_updated_at BEFORE UPDATE ON trade_lens.user_preference
+    FOR EACH ROW EXECUTE FUNCTION trade_lens.touch_updated_at();
+
 -- ============== trade_lens.user_annotation ==============
 
 -- A user's own notes on an instrument and the prices they've marked on its chart: one row per user and instrument,
@@ -272,6 +234,43 @@ CREATE TABLE IF NOT EXISTS trade_lens.user_annotation (
 DROP TRIGGER IF EXISTS user_annotation_updated_at ON trade_lens.user_annotation;
 CREATE TRIGGER user_annotation_updated_at BEFORE UPDATE ON trade_lens.user_annotation
     FOR EACH ROW EXECUTE FUNCTION trade_lens.touch_updated_at();
+
+-- ============== trade_lens.watchlist ==============
+
+CREATE TABLE IF NOT EXISTS trade_lens.watchlist (
+    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id    UUID NOT NULL DEFAULT auth.uid() REFERENCES trade_lens.user_profile (user_id) ON DELETE CASCADE,
+    name       TEXT NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 80),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (user_id, name)
+);
+
+-- Earlier versions keyed watchlists on owner (a reference to auth.users). Move them onto user_id and user_profile
+-- in place, keeping every row; every owner has a profile by now (the backfill above).
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_schema = 'trade_lens' AND table_name = 'watchlist' AND column_name = 'owner') THEN
+        ALTER TABLE trade_lens.watchlist RENAME COLUMN owner TO user_id;
+        ALTER TABLE trade_lens.watchlist DROP CONSTRAINT watchlist_owner_fkey;
+        ALTER TABLE trade_lens.watchlist ADD CONSTRAINT watchlist_user_id_fkey
+            FOREIGN KEY (user_id) REFERENCES trade_lens.user_profile (user_id) ON DELETE CASCADE;
+        ALTER TABLE trade_lens.watchlist RENAME CONSTRAINT watchlist_owner_name_key TO watchlist_user_id_name_key;
+    END IF;
+END $$;
+
+-- ============== trade_lens.watchlist_item ==============
+
+-- An item belongs to its watchlist's user; the "own rows" policy below checks that through watchlist_id.
+CREATE TABLE IF NOT EXISTS trade_lens.watchlist_item (
+    watchlist_id  BIGINT NOT NULL REFERENCES trade_lens.watchlist (id) ON DELETE CASCADE,
+    instrument_id BIGINT NOT NULL REFERENCES trade_lens.instrument (id) ON DELETE CASCADE,
+    added_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (watchlist_id, instrument_id)
+);
+
+-- The primary key covers the watchlist side; this one stops deleting an instrument scanning every item.
+CREATE INDEX IF NOT EXISTS watchlist_item_instrument ON trade_lens.watchlist_item (instrument_id);
 
 -- ============== Access Policies ==============
 
