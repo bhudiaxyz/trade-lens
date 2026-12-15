@@ -2,10 +2,11 @@
 
 import { menuItem, page } from "../../components/dialog";
 import { el } from "../../components/dom";
-import { applyTheme, savedTheme, type Theme, THEMES } from "../../state/preferences";
+import { applyTheme, savedTheme, shownTheme, type Theme, THEMES } from "../../state/preferences";
 import { choice, type Nav, type Section } from "./shared";
 
 const THEME_LABELS: Record<Theme, string> = {
+    system: "System",
     dark: "Dark",
     light: "Light",
     terminal: "Terminal",
@@ -21,7 +22,11 @@ export function themeSection(nav: Nav): Section {
     const themes = THEMES.map((t) => {
         const c = choice("radio", "theme", t, THEME_LABELS[t], savedTheme() === t);
         c.tile.append(
-            el("span", { class: "swatch", "data-theme": t, "aria-hidden": "true" }, ...SWATCH.map(() => el("span")))
+            el(
+                "span",
+                { class: "swatch", "data-theme": shownTheme(t), "aria-hidden": "true" },
+                ...SWATCH.map(() => el("span"))
+            )
         );
         c.input.addEventListener("change", () => {
             applyTheme(t);

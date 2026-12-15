@@ -104,7 +104,7 @@ const ZONE_NAMES: Record<string, readonly [string, string]> = {
 export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 // The date formats Settings > Locale offers; the first is the default.
 export const DATE_FORMATS = [
-    "DD MMM YYYY",
+    "DD MMM YYYY", // Default, if not specified
     "DD MMM YY",
     "YYYY-MM-DD",
     "DD/MM/YYYY",

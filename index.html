@@ -16,7 +16,8 @@
         <script>
             try {
                 const inks = { light: "#eef1f6", terminal: "#000000", midnight: "#131722", paper: "#efebe2", contrast: "#000000" };
-                const theme = localStorage.getItem("trade-lens:theme");
+                let theme = localStorage.getItem("trade-lens:theme");
+                if (theme === "system") theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
                 if (theme in inks) {
                     document.documentElement.dataset.theme = theme;
                     document.documentElement.style.background = inks[theme];

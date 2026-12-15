@@ -55,7 +55,10 @@ export const SUMMARY_CHANGED = "trade-lens:summary-changed";
 // Fired on window when the time zone or date format changes, so an open panel's dates and times follow.
 export const LOCALE_CHANGED = "trade-lens:locale-changed";
 
-export const THEMES = ["dark", "light", "terminal", "midnight", "paper", "contrast"] as const; // theme.css, index.html
+// theme.css, index.html; "system" isn't a theme in theme.css but shows dark or light, as the device is set.
+export const THEMES = ["system", "dark", "light", "terminal", "midnight", "paper", "contrast"] as const;
+
+const SYSTEM_LIGHT = window.matchMedia("(prefers-color-scheme: light)");
 
 export type Theme = (typeof THEMES)[number];
 
@@ -89,7 +92,9 @@ function save(name: string, value: string): void {
 }
 
 function paintTheme(theme: Theme): void {
-    document.documentElement.dataset.theme = theme;
+    // Following the device: repaint when it switches between light and dark; any other theme stops listening.
+    SYSTEM_LIGHT.onchange = theme === "system" ? () => paintTheme(theme) : null;
+    document.documentElement.dataset.theme = shownTheme(theme);
     document.documentElement.style.removeProperty("background"); // index.html's before-paint colour; the CSS has it now
     // The browser's toolbar follows the page colour, read back from the theme so it isn't repeated here.
     const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink").trim();
@@ -100,7 +105,7 @@ function paintTheme(theme: Theme): void {
 // account doesn't have yet are saved to it from here. From then on every save goes to both. null on sign-out.
 export async function syncPreferences(db: Client | null): Promise<void> {
     account = db;
-    if (!db) return;
+    if (!db) return paintTheme(savedTheme());
     let remote: Map<string, string>;
     try {
         remote = await loadPreferences(db);
@@ -121,6 +126,11 @@ export async function syncPreferences(db: Client | null): Promise<void> {
 
 export function savedTheme(): Theme {
     return THEMES.find((t) => t === load(THEME)) ?? "dark";
+}
+
+// The theme.css theme a choice shows: "system" is dark or light, as the device is set now.
+export function shownTheme(theme: Theme): Exclude<Theme, "system"> {
+    return theme === "system" ? (SYSTEM_LIGHT.matches ? "light" : "dark") : theme;
 }
 
 export function applyTheme(theme: Theme): void {
