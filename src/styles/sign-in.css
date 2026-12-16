@@ -162,7 +162,7 @@
     background: var(--glass);
     backdrop-filter: blur(6px);
     border: 1px solid var(--rule);
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
     box-shadow: 0 24px 60px var(--shadow);
 }
 

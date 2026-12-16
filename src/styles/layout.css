@@ -94,7 +94,7 @@
     /* The price stays in view under the top bar while the chart and summaries scroll beneath it. */
     .quote {
         position: sticky;
-        top: 3.25rem; /* .top-bar's height */
+        top: var(--top-bar);
         z-index: 1;
         padding: 0.4rem 0;
         background: var(--ink);

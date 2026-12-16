@@ -213,7 +213,7 @@ button.small {
     color: var(--text);
     background: var(--deck);
     border: 1px solid var(--rule);
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
     box-shadow: 0 12px 32px var(--shadow);
 }
 
@@ -319,7 +319,7 @@ button.small {
     gap: 0.5rem;
 }
 
-.compare-chips {
+.chips {
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem;
@@ -328,13 +328,12 @@ button.small {
     list-style: none;
 }
 
-.compare-chips li {
+.chips li {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
     padding-left: 0.6rem;
     font-size: var(--text-sm);
-    font-weight: 600;
     background: var(--raise);
     border: 1px solid var(--rule);
     border-radius: 999px;
@@ -353,7 +352,11 @@ button.small {
     border-color: var(--compare-c);
 }
 
-.compare-chips .drop {
+.compare-chips li {
+    font-weight: 600;
+}
+
+.chips .drop {
     padding: 0.15rem 0.5rem;
 }
 

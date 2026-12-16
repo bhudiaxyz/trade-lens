@@ -176,6 +176,8 @@ export function compact(value: number | null | undefined): string {
 // Unix seconds (the market data's times) as a Date.
 export const fromUnix = (unix: number): Date => new Date(unix * 1000);
 
+export const toUnix = (ms: number): number => ms / 1000;
+
 // Dates from here on use `format` (the user's, from preferences.ts).
 export function setDateFormat(format: DateFormat): void {
     dateFormat = format;

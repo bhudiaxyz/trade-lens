@@ -39,7 +39,7 @@ const CCI_SCALE = 0.015; // Lambert's constant, so most values fall within ±100
 
 export const DAY_S = 86_400; // seconds in a day
 
-const TRADING_DAYS = 252;
+export const YEAR_BARS = 252; // a year of sessions: annualising, beta, the summary's year
 
 const INTRADAY_GAP = 0.9; // bars closer than this many days, on average, are intraday (daily bars skip weekends)
 
@@ -109,10 +109,10 @@ export function isIntraday(times: number[]): boolean {
 // Bars per year, for annualising volatility: intraday bars by how many fall in a trading day, longer bars by the
 // span they cover.
 export function barsPerYear(times: number[]): number {
-    if (times.length < 2) return TRADING_DAYS;
+    if (times.length < 2) return YEAR_BARS;
     if (isIntraday(times)) {
         const days = new Set(times.map((t) => Math.floor(t / DAY_S))).size;
-        return (times.length / days) * TRADING_DAYS;
+        return (times.length / days) * YEAR_BARS;
     }
     return (times.length - 1) / ((times[times.length - 1] - times[0]) / (365.25 * DAY_S));
 }
@@ -167,6 +167,11 @@ export function bollinger(
         upper: mid.map((m, i) => (m == null ? null : m + k * (sd[i] as number))),
         lower: mid.map((m, i) => (m == null ? null : m - k * (sd[i] as number))),
     };
+}
+
+// The bands' width over their middle, bar by bar: how a squeeze is measured.
+export function bandWidth(bands: { mid: Line; upper: Line; lower: Line }): Line {
+    return bands.mid.map((m, i) => (m ? ((bands.upper[i] as number) - (bands.lower[i] as number)) / m : null));
 }
 
 // Annualised historical volatility in percent: the n-bar standard deviation of log returns, scaled by the square

@@ -3,7 +3,7 @@
 import { choiceMenu } from "../../components/choice-menu";
 import { menuItem, page } from "../../components/dialog";
 import { el } from "../../components/dom";
-import { chartDate, DATE_FORMATS, type DateFormat, namedZone, zoneLabel } from "../../lib/format";
+import { chartDate, DATE_FORMATS, type DateFormat, namedZone, toUnix, zoneLabel } from "../../lib/format";
 import { saveDateFormat, savedDateFormat, savedTimeZone, saveTimeZone } from "../../state/preferences";
 import type { Nav, Section } from "./shared";
 
@@ -24,7 +24,7 @@ export function localeSection(nav: Nav): Section {
     );
     // Each format with today's date in it, so the choice shows what it does.
     const dateFormat = el("select", { id: "setting-date", name: "date-format" });
-    const now = Date.now() / 1000;
+    const now = toUnix(Date.now());
     dateFormat.append(
         ...DATE_FORMATS.map((f) => el("option", { value: f }, `${f} (${chartDate(undefined, false, f)(now)})`))
     );

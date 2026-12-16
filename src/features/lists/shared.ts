@@ -8,8 +8,6 @@ import { el } from "../../components/dom";
 import { type Point } from "../../analysis/bars";
 import type { DailyStats } from "../../analysis/daily";
 
-export const HEAT_RANGE = 62; // a tile's or cell's tint, in percent of its colour, added for the strongest value
-
 export type Column = "1d" | Period;
 
 // The returns table's columns: the moves, then where the price sits and how it's trading.

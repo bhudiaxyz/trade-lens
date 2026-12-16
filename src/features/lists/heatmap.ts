@@ -1,10 +1,9 @@
 // The Heatmap view: a tile per instrument, tinted by its move over a chosen period.
 
-import { clamp } from "../../lib/math";
 import type { InstrumentSummary } from "../../data/watchlists";
-import { el, toggles } from "../../components/dom";
+import { el, tint, toggles } from "../../components/dom";
 import { direction, percent } from "../../lib/format";
-import { type Column, COLUMNS, HEAT_RANGE, openButton, type RowStat, value } from "./shared";
+import { type Column, COLUMNS, openButton, type RowStat, value } from "./shared";
 
 const HEAT_MIN = 8; // a tile's tint, in percent of its colour, for the smallest move
 
@@ -21,7 +20,7 @@ export function heatmap(stats: RowStat[], open: (item: InstrumentSummary) => voi
         tiles.replaceChildren(
             ...sorted.map((s) => {
                 const v = heatOn === "1d" || ready ? value(s, heatOn) : null;
-                const strength = v == null ? 0 : clamp(Math.abs(v) / HEAT_FULL[heatOn], 0, 1);
+                const strength = v == null ? 0 : Math.abs(v) / HEAT_FULL[heatOn];
                 const tile = openButton(
                     s.item,
                     open,
@@ -29,7 +28,7 @@ export function heatmap(stats: RowStat[], open: (item: InstrumentSummary) => voi
                     el("span", { class: "symbol" }, s.item.symbol),
                     el("span", { class: "pct" }, v == null ? "—" : percent(v))
                 );
-                tile.style.setProperty("--heat", `${HEAT_MIN + strength * HEAT_RANGE}%`);
+                tint(tile, strength, HEAT_MIN);
                 tile.title = s.item.name;
                 return tile;
             })

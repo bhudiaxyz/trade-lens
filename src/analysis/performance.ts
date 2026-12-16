@@ -3,7 +3,8 @@
 // average move by calendar month.
 // Plain maths, no DOM.
 
-import { DAY_S } from "./indicators";
+import { fromUnix, toUnix } from "../lib/format";
+import { DAY_S, YEAR_BARS } from "./indicators";
 import type { Signal, SignalKind } from "./signals";
 
 const EARLY_DAYS = 7; // bars may start this much after a period's start and still cover it (a 1y range is about a year)
@@ -11,8 +12,6 @@ const EARLY_DAYS = 7; // bars may start this much after a period's start and sti
 const SHARED_MIN = 20; // the fewest shared days a correlation is worked out over
 
 export const QUARTER_BARS = 63; // about three months of sessions: relative strength and correlation
-
-export const YEAR_BARS = 252; // a year of sessions: beta
 
 export const AHEAD_BARS = 20; // a signal's track record: the move this many bars after it
 
@@ -32,12 +31,12 @@ export const PERIOD_LABELS: readonly [Period, string][] = [
 
 // The last moment before the period, in unix seconds; YTD's is the end of last year, so it starts on its last close.
 function start(last: number, period: Period): number {
-    const d = new Date(last * 1000);
+    const d = fromUnix(last);
     if (period === "1w") return last - 7 * DAY_S;
-    if (period === "ytd") return Date.UTC(d.getUTCFullYear(), 0, 1) / 1000 - 1;
+    if (period === "ytd") return toUnix(Date.UTC(d.getUTCFullYear(), 0, 1)) - 1;
     if (period === "1y") d.setUTCFullYear(d.getUTCFullYear() - 1);
     else d.setUTCMonth(d.getUTCMonth() - (period === "1m" ? 1 : 3));
-    return d.getTime() / 1000;
+    return toUnix(d.getTime());
 }
 
 const median = (v: number[]) => {
@@ -149,7 +148,7 @@ export function sharpe(closes: number[], days: number = YEAR_BARS): number | nul
 export function seasonality(times: number[], closes: number[]): Month[] {
     const byMonth: number[][] = Array.from({ length: 12 }, () => []);
     for (let i = 1; i < closes.length - 1; i++)
-        if (closes[i - 1] > 0) byMonth[new Date(times[i] * 1000).getUTCMonth()].push(closes[i] / closes[i - 1] - 1);
+        if (closes[i - 1] > 0) byMonth[fromUnix(times[i]).getUTCMonth()].push(closes[i] / closes[i - 1] - 1);
     return byMonth.map((moves, month) => ({
         month,
         n: moves.length,

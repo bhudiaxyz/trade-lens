@@ -242,7 +242,7 @@ export function priceChart(
     }
     for (const o of over) {
         for (const l of o.lines) {
-            // Dots as zero-length segments with round caps (sar in instrument.css): one path, not a circle each.
+            // Dots as zero-length segments with round caps (sar in chart.css): one path, not a circle each.
             const d = l.dots
                 ? l.line.map((v, i) => (v == null ? "" : `M${x(i).toFixed(1)} ${y(v).toFixed(1)}h0`)).join("")
                 : path(l.line, x, y);

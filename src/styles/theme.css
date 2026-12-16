@@ -36,10 +36,12 @@
     --mark-down: #ff5c8a;
 
     --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-    --radius: 6px;
+    --radius: 6px; /* controls */
+    --radius-lg: 10px; /* cards, dialogs, panels */
+    --top-bar: 3.25rem; /* the signed-in top bar's height: what sticky content sits under */
 
-    /* The type scale: every font-size in the app is one of these (the charts' SVG text excepted: it's in viewBox
-       units, charts/shared.ts). Titles are h1/h2 at 600; text at 400, controls at 500. */
+    /* The type scale: every font-size in the app is one of these, or for the charts' SVG text (in viewBox units,
+       charts/shared.ts) a --chart-text-*. Titles are h1/h2 at 600; text at 400, controls at 500. */
     --text-xs: 0.78rem; /* tags, hints */
     --text-sm: 0.87rem; /* labels, secondary text and controls */
     --text-md: 0.93rem; /* controls, status lines, tables */
@@ -47,6 +49,9 @@
     --title-sm: 1.2rem; /* section and dialog titles (h2) */
     --title: 1.6rem; /* screen titles */
     --title-lg: 2.1rem; /* the open instrument's price */
+    --chart-text-sm: 11px; /* the charts' SVG text, in viewBox units: the pointer's tags */
+    --chart-text: 12px; /* marks, levels, notes */
+    --chart-text-lg: 13px; /* legends, labels */
 
     color-scheme: dark;
     font-family: var(--font);

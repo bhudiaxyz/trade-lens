@@ -8,13 +8,12 @@ import type { Month, Record } from "../../analysis/performance";
 import { signalType } from "../../analysis/signals";
 import { clamp } from "../../lib/math";
 import type { DetailResponse } from "../../data/market";
-import { el, fold } from "../../components/dom";
+import { el, fold, tint } from "../../components/dom";
 import { SUMMARY_TITLE } from "../../config/chart-options";
 import { change, chartDate, compact, date, direction, MONTHS, percent, ratio } from "../../lib/format";
 import type { SummaryGroup, SummaryRow } from "../../analysis/summary";
 
 const SEASON_FULL = 0.05; // a month's average move that tints its cell fully
-const SEASON_TINT = 60; // that tint, in percent of the direction's colour
 
 type Money = (v: number | null | undefined) => string;
 
@@ -227,7 +226,7 @@ export function seasonTable(months: Month[]): HTMLElement {
             },
             m.n ? percent(m.mean) : "—"
         );
-        td.style.setProperty("--heat", `${Math.min(1, Math.abs(m.mean) / SEASON_FULL) * SEASON_TINT}%`);
+        tint(td, Math.abs(m.mean) / SEASON_FULL);
         return td;
     });
     const higher = months.map((m) => el("td", {}, m.n ? `${Math.round(m.higher * 100)}%` : "—"));

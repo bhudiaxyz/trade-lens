@@ -2,12 +2,12 @@
 // tooltip, folded under an "Indicators" title that lists what's on, so a folded row still says what the chart shows.
 
 import { type Study, STUDY_GROUPS } from "../../config/chart-options";
-import { el, fold, toggles } from "../../components/dom";
+import { el, fold, PHONE, toggles } from "../../components/dom";
 
 const INDICATORS_TITLE = "Indicators";
 
-// Folded at first on a phone (layout.css's 760px), open elsewhere; a choice holds for the session.
-const openFolds = new Set(matchMedia("(max-width: 760px)").matches ? [] : [INDICATORS_TITLE]);
+// Folded at first on a phone (PHONE), open elsewhere; a choice holds for the session.
+const openFolds = new Set(matchMedia(PHONE).matches ? [] : [INDICATORS_TITLE]);
 
 // The toggles change `studies`, the chart's, in place, then call `onChange`; `sync` shows a change made elsewhere.
 export function studyToggles(studies: Set<Study>, onChange: () => void): { element: HTMLElement; sync: () => void } {

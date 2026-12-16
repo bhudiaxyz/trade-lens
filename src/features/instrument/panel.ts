@@ -7,9 +7,6 @@
 import type { Client } from "../../data/supabase";
 import { listIndices, type InstrumentSummary, type Watchlist } from "../../data/watchlists";
 import { getDetail, getQuotes, QUOTE_TTL_MS, type DetailResponse, type Range } from "../../data/market";
-import { atr } from "../../analysis/indicators";
-import { backtest } from "../../analysis/backtest";
-import { AHEAD_BARS, type Month, seasonality, trackRecord } from "../../analysis/performance";
 import { INDICATORS, PANE_STUDIES, RANGE_LABELS } from "../../config/chart-options";
 import { studyPane } from "../../charts/panes";
 import { priceChart } from "../../charts/price";
@@ -17,7 +14,8 @@ import { comparePicker } from "../shared/compare-picker";
 import { linkHover } from "../../charts/shared";
 import { button, el, errorText, fold, statusLine, toggles } from "../../components/dom";
 import { direction, percent, price, venue } from "../../lib/format";
-import { backtestTable, historyTable, rangeBars, seasonTable, statsGrid, summaryCard, trackTable } from "./tables";
+import { historyTable, rangeBars, statsGrid, summaryCard } from "./tables";
+import { seasonSection, signalTables } from "./below-chart";
 import { chartKeys } from "./keys";
 import { notesCard } from "./notes";
 import { quoteLine, todaysMove } from "./quote";
@@ -37,10 +35,9 @@ import {
 } from "../../state/preferences";
 import { setTitle } from "../../state/url";
 import { points, seriesSignals } from "../../analysis/bars";
-import { DAILY_RANGE } from "../../analysis/daily";
+import { DAILY_RANGE, risk as riskOf, STOP_ATR } from "../../analysis/daily";
+import { PERIODS } from "../../analysis/indicators";
 import { summaryRows } from "../../analysis/summary";
-
-const STOP_ATR = 2; // a stop this many average true ranges under the price, a common volatility stop
 
 // Renders the panel into `panel` for an instrument opened from `list`; returns a function that releases what it
 // holds (call it when the panel closes or shows another instrument).
@@ -61,9 +58,8 @@ export function renderInstrument(
     const benches = new Map<number, { detail: DetailResponse; range: Range }>(); // drawn only while they match `shown`
     let marked: number[] = []; // the user's prices (notes.ts)
     let risk: [string, string][] = [];
-    let season: Month[] | null = null; // fetched the first time Seasonality is on
-    let seasonAsked = false;
     const lifetime = new AbortController();
+    const seasonNow = seasonSection(db, instrument, lifetime.signal, () => redraw());
 
     const back = button(`← ${list.name}`, onClose, "quiet back", { "aria-label": `Back to ${list.name}` });
     const head = el(
@@ -276,18 +272,13 @@ export function renderInstrument(
                         summaryOpen
                     )
                 );
-                const a = atr(
-                    pts.map((p) => p.h),
-                    pts.map((p) => p.l),
-                    pts.map((p) => p.c)
-                ).at(-1);
-                const close = pts.at(-1)?.c;
-                if (lifetime.signal.aborted || a == null || !close || !d?.series.h) return;
+                const r = riskOf(pts);
+                if (lifetime.signal.aborted || !r || !d?.series.h) return;
                 const m = money(d.quote.currency);
                 risk = [
-                    ["ATR (14 days)", m(a)],
-                    ["ATR % of price", percent(a / close).replace(/^\+/, "")],
-                    [`Stop at ${STOP_ATR}× ATR`, m(close - STOP_ATR * a)],
+                    [`ATR (${PERIODS.atr} days)`, m(r.atr)],
+                    ["ATR % of price", percent(r.share).replace(/^\+/, "")],
+                    [`Stop at ${STOP_ATR}× ATR`, m(r.stop)],
                 ];
                 renderStats();
             })
@@ -344,49 +335,8 @@ export function renderInstrument(
             }),
             ...PANE_STUDIES.filter((s) => studies.has(s)).map((s) => studyPane(pts, s, d.quote.timezone, first))
         );
-        if (studies.has("signals")) {
-            trackBox.replaceChildren(
-                el("h3", {}, "Signal track record"),
-                trackTable(
-                    trackRecord(
-                        found,
-                        pts.map((p) => p.c)
-                    ),
-                    AHEAD_BARS
-                ),
-                el("h3", {}, "Signal backtest"),
-                backtestTable(
-                    backtest(
-                        found,
-                        pts.map((p) => p.o),
-                        pts.map((p) => p.c)
-                    ),
-                    pts.length ? pts[pts.length - 1].c / pts[0].c - 1 : 0
-                )
-            );
-        } else trackBox.replaceChildren();
-        // Seasonality needs the long history in monthly bars, fetched once, when it's first switched on.
-        if (studies.has("seasonality") && !seasonAsked) {
-            seasonAsked = true;
-            seasonBox.replaceChildren(el("p", { class: "hint" }, "Loading monthly prices…"));
-            getQuotes(db, [instrument], "max")
-                .then(([m]) => {
-                    const pts = m ? points(m.series) : [];
-                    season = seasonality(
-                        pts.map((p) => p.t),
-                        pts.map((p) => p.c)
-                    );
-                })
-                .catch(() => (season = []))
-                .finally(() => !lifetime.signal.aborted && redraw());
-        }
-        seasonBox.replaceChildren(
-            ...(studies.has("seasonality") && season
-                ? [el("h3", {}, "Seasonality"), seasonTable(season)]
-                : studies.has("seasonality")
-                  ? [el("p", { class: "hint" }, "Loading monthly prices…")]
-                  : [])
-        );
+        trackBox.replaceChildren(...(studies.has("signals") ? signalTables(found, pts) : []));
+        seasonBox.replaceChildren(...seasonNow(studies.has("seasonality")));
         historyBox.replaceChildren(...(studies.has("history") ? [historyTable(d, money(d.quote.currency))] : []));
     }
 

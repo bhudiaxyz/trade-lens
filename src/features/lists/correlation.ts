@@ -1,9 +1,9 @@
 // The Correlation view: how closely each pair's daily moves have followed each other.
 
 import { correlation, QUARTER_BARS } from "../../analysis/performance";
-import { el } from "../../components/dom";
+import { el, tint } from "../../components/dom";
 import { ratio } from "../../lib/format";
-import { HEAT_RANGE, type RowStat } from "./shared";
+import type { RowStat } from "./shared";
 
 const CORRELATION_MAX = 12; // instruments in the matrix: more don't fit a panel
 
@@ -24,7 +24,7 @@ export function correlationMatrix(stats: RowStat[], ready: boolean): HTMLElement
             ...used.map((_, j) => {
                 const r = i === j ? 1 : correlation(series[i], series[j], QUARTER_BARS);
                 const td = el("td", { class: r == null ? "" : r >= 0 ? "pos" : "neg" }, r == null ? "—" : ratio(r));
-                if (r != null) td.style.setProperty("--heat", `${Math.abs(r) * HEAT_RANGE}%`);
+                if (r != null) tint(td, Math.abs(r));
                 return td;
             })
         )

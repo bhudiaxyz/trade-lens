@@ -5,7 +5,7 @@
 import { getAnnotation, LEVELS_MAX, NOTE_MAX, saveAnnotation, type Annotation } from "../../data/annotations";
 import type { Client } from "../../data/supabase";
 import type { InstrumentSummary } from "../../data/watchlists";
-import { button, el, errorText, fold, statusLine } from "../../components/dom";
+import { chip, el, errorText, fold, statusLine } from "../../components/dom";
 
 const SAVE_DELAY_MS = 800; // after the last key, before the note saves
 
@@ -37,7 +37,7 @@ export function notesCard(
         disabled: "",
     });
     const add = el("button", { type: "submit", disabled: "" }, "Mark price");
-    const chips = el("ul", { class: "level-chips", "aria-label": "Marked prices" });
+    const chips = el("ul", { class: "chips", "aria-label": "Marked prices" });
     const form = el(
         "form",
         { class: "level-form" },
@@ -62,24 +62,19 @@ export function notesCard(
             ...[...saved.levels]
                 .sort((a, b) => b - a)
                 .map((level) =>
-                    el(
-                        "li",
+                    chip(
                         {},
-                        money(level),
-                        button(
-                            "×",
-                            async () => {
-                                await save(
-                                    { note: saved.note, levels: saved.levels.filter((l) => l !== level) },
-                                    `Removed ${money(level)}.`
-                                );
-                                drawChips();
-                                onLevels(saved.levels);
-                                levelInput.focus();
-                            },
-                            "quiet drop",
-                            { "aria-label": `Remove the line at ${money(level)}` }
-                        )
+                        async () => {
+                            await save(
+                                { note: saved.note, levels: saved.levels.filter((l) => l !== level) },
+                                `Removed ${money(level)}.`
+                            );
+                            drawChips();
+                            onLevels(saved.levels);
+                            levelInput.focus();
+                        },
+                        `Remove the line at ${money(level)}`,
+                        money(level)
                     )
                 )
         );

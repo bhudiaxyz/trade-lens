@@ -5,6 +5,7 @@
 import {
     ADX_TREND,
     adx,
+    bandWidth,
     bollinger,
     type Line,
     macd,
@@ -53,7 +54,7 @@ export type Signal = { i: number; kind: SignalKind; dir: "up" | "down"; ratio?: 
 // A watchlist row tag's code; the way the cross went is shown beside it.
 export const SIGNAL_CODES: Record<SignalKind, string> = {
     ma: "MA",
-    long: "200",
+    long: String(PERIODS.smaLong),
     macd: "MACD",
     zero: "MACD 0",
     rsi: "RSI",
@@ -71,12 +72,12 @@ export const SIGNAL_CODES: Record<SignalKind, string> = {
 // The kinds in the order the screener offers them, with their names.
 export const SIGNAL_NAMES: readonly [SignalKind, string][] = [
     ["ma", "Moving averages"],
-    ["long", "200-bar average"],
+    ["long", `${PERIODS.smaLong}-bar average`],
     ["macd", "MACD"],
     ["zero", "MACD zero line"],
     ["rsi", "RSI"],
     ["bollinger", "Bollinger Bands"],
-    ["breakout", "20-day breakouts"],
+    ["breakout", `${PERIODS.breakout}-day breakouts`],
     ["supertrend", "Supertrend flips"],
     ["adx", "Trends starting (ADX)"],
     ["stochastic", "Stochastic turns"],
@@ -172,7 +173,7 @@ export function signals(
 
     // A squeeze: the bands' width (over the middle) narrower than at any bar in the SQUEEZE_BARS before, once per
     // squeeze (it lasts until the width is SQUEEZE_RELEASE times its low); the way is the close against the middle.
-    const width = bands.mid.map((m, i) => (m ? ((bands.upper[i] as number) - (bands.lower[i] as number)) / m : null));
+    const width = bandWidth(bands);
     let narrowest: number | null = null; // the current squeeze's narrowest width, while one lasts
     width.forEach((w, i) => {
         if (w == null) return;
@@ -180,8 +181,7 @@ export function signals(
             narrowest = w > narrowest * SQUEEZE_RELEASE ? null : Math.min(narrowest, w);
             return;
         }
-        const past = width.slice(Math.max(0, i - SQUEEZE_BARS), i);
-        if (past.length === SQUEEZE_BARS && past.every((p) => p != null && w < p)) {
+        if (squeezed(width, i)) {
             narrowest = w;
             out.push({ i, kind: "squeeze", dir: closes[i] >= (bands.mid[i] as number) ? "up" : "down" });
         }
@@ -252,6 +252,13 @@ export function signalType(kind: SignalKind, dir: Signal["dir"]): string {
 }
 
 // "Golden cross: SMA 20 above SMA 50", for the hover readout and row tags' titles.
+// Whether the bands' width (bandWidth) at bar i is narrower than at every one of the SQUEEZE_BARS before it.
+export function squeezed(width: Line, i: number): boolean {
+    const w = width[i];
+    const past = width.slice(Math.max(0, i - SQUEEZE_BARS), i);
+    return w != null && past.length === SQUEEZE_BARS && past.every((p) => p != null && w < p);
+}
+
 export function signalLabel(s: Signal): string {
     const { smaFast, smaSlow } = PERIODS;
     const [low, high] = RSI_BANDS;

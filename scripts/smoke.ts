@@ -5,9 +5,9 @@
 import * as I from "../src/analysis/indicators.ts";
 import { backtest } from "../src/analysis/backtest.ts";
 import { beta, correlation, periodReturn, seasonality, sharpe, trackRecord } from "../src/analysis/performance.ts";
-import { SIGNAL_CODES, SIGNAL_NAMES, signalLabel, signals } from "../src/analysis/signals.ts";
+import { SIGNAL_CODES, SIGNAL_NAMES, signalLabel, signals, SQUEEZE_BARS, squeezed } from "../src/analysis/signals.ts";
 import { RANGES } from "../src/supabase/functions/_shared/market/types.ts";
-import { dailyStats, strength } from "../src/analysis/daily.ts";
+import { dailyStats, risk, STOP_ATR, strength } from "../src/analysis/daily.ts";
 import { scan } from "../src/analysis/screener.ts";
 import { SUMMARY_GROUPS, summaryRows } from "../src/analysis/summary.ts";
 import { INDICATORS, PANE_STUDIES, RANGE_LABELS, STUDY_GROUPS } from "../src/config/chart-options.ts";
@@ -447,6 +447,23 @@ ok(same(SIGNAL_NAMES.map(([k]) => k).sort(), Object.keys(SIGNAL_CODES).sort()), 
         `daily stats ${JSON.stringify(row)}`
     );
     ok(dailyStats(level, undefined, false, null).atrPct === null, "daily stats: no highs, no ATR");
+    const rk = risk(rising);
+    const lastClose = rising[rising.length - 1].c;
+    ok(
+        rk != null && near(rk.share, rk.atr / lastClose, 1e-12) && near(rk.stop, lastClose - STOP_ATR * rk.atr, 1e-9),
+        `risk ${JSON.stringify(rk)}`
+    );
+    ok(risk(rising.slice(0, 3)) === null, "risk: too few bars, none");
+    const width = [...Array(SQUEEZE_BARS).fill(0.1), 0.05, 0.1];
+    ok(
+        squeezed(width, SQUEEZE_BARS) && !squeezed(width, SQUEEZE_BARS + 1) && !squeezed(width, SQUEEZE_BARS - 1),
+        "squeeze: narrowest of the bars before, and only with all of them"
+    );
+    ok(!squeezed([...Array(SQUEEZE_BARS).fill(0.05), 0.05], SQUEEZE_BARS), "squeeze: as narrow isn't narrower");
+    ok(
+        STUDY_GROUPS.some((g) => g.studies.some((st) => st.name === `Relative strength index (${I.PERIODS.rsi})`)),
+        "study names from PERIODS"
+    );
 }
 
 console.log(`smoke: ${count} checks pass`);

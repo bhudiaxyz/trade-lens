@@ -2,9 +2,17 @@
 // each with its label, full name and what it shows; and the technical summary's sections. Shared by the instrument
 // panel, the charts, Settings and Help.
 
+import {
+    ADX_TREND,
+    CCI_BANDS,
+    PERIODS as P,
+    RSI_BANDS,
+    STOCHASTIC_BANDS,
+    WILLIAMS_BANDS,
+} from "../analysis/indicators";
 import type { Range } from "../data/market";
 
-// The comparisons' classes, in order (their line colours: components.css, instrument.css); a chart takes as many
+// The comparisons' classes, in order (their line colours: components.css, chart.css); a chart takes as many
 // comparisons as there are.
 export const COMPARE_CLASSES = ["compare", "compare-b", "compare-c"] as const;
 
@@ -141,19 +149,19 @@ export const STUDY_GROUPS: readonly StudyGroup[] = [
                 study: "ma",
                 label: "SMA",
                 name: "Simple moving averages",
-                about: "The average close over 20, 50 and (on daily bars) 200 bars; VWAP on 1D. A price above its averages is in an uptrend.",
+                about: `The average close over ${P.smaFast}, ${P.smaSlow} and (on daily bars) ${P.smaLong} bars; VWAP on 1D. A price above its averages is in an uptrend.`,
             },
             {
                 study: "ema",
                 label: "EMA",
                 name: "Exponential moving averages",
-                about: "Averages over 20 and 50 bars that weight recent closes more, so they turn sooner than the simple ones.",
+                about: `Averages over ${P.smaFast} and ${P.smaSlow} bars that weight recent closes more, so they turn sooner than the simple ones.`,
             },
             {
                 study: "supertrend",
                 label: "Supertrend",
-                name: "Supertrend (10, 3)",
-                about: "A line 3 ATRs from the price that only moves with the trend, and flips side when a close crosses it.",
+                name: `Supertrend (${P.supertrend.n}, ${P.supertrend.k})`,
+                about: `A line ${P.supertrend.k} ATRs from the price that only moves with the trend, and flips side when a close crosses it.`,
             },
             {
                 study: "sar",
@@ -164,8 +172,8 @@ export const STUDY_GROUPS: readonly StudyGroup[] = [
             {
                 study: "adx",
                 label: "ADX",
-                name: "Average directional index (14)",
-                about: "How strong the trend is, whichever way (above 25 is usually trending), with +DI and −DI for which side leads.",
+                name: `Average directional index (${P.adx})`,
+                about: `How strong the trend is, whichever way (above ${ADX_TREND} is usually trending), with +DI and −DI for which side leads.`,
             },
             {
                 study: "levels",
@@ -188,26 +196,26 @@ export const STUDY_GROUPS: readonly StudyGroup[] = [
             {
                 study: "rsi",
                 label: "RSI",
-                name: "Relative strength index (14)",
-                about: "Recent gains against losses, 0 to 100: over 70 is overbought, under 30 oversold.",
+                name: `Relative strength index (${P.rsi})`,
+                about: `Recent gains against losses, 0 to 100: over ${RSI_BANDS[1]} is overbought, under ${RSI_BANDS[0]} oversold.`,
             },
             {
                 study: "macd",
                 label: "MACD",
-                name: "MACD (12, 26, 9)",
+                name: `MACD (${P.macd.fast}, ${P.macd.slow}, ${P.macd.signal})`,
                 about: "The gap between two EMAs and its signal line; crossings mark momentum turning.",
             },
             {
                 study: "stochastic",
                 label: "Stochastic",
-                name: "Stochastic (14, 3)",
-                about: "Where the close sits in the last 14 bars' range, 0 to 100, with its 3-bar average; over 80 overbought, under 20 oversold.",
+                name: `Stochastic (${P.stochastic.n}, ${P.stochastic.d})`,
+                about: `Where the close sits in the last ${P.stochastic.n} bars' range, 0 to 100, with its ${P.stochastic.d}-bar average; over ${STOCHASTIC_BANDS[1]} overbought, under ${STOCHASTIC_BANDS[0]} oversold.`,
             },
             {
                 study: "roc",
                 label: "ROC",
-                name: "Rate of change (12)",
-                about: "The percent move over the last 12 bars.",
+                name: `Rate of change (${P.roc})`,
+                about: `The percent move over the last ${P.roc} bars.`,
             },
             {
                 study: "rs",
@@ -218,14 +226,14 @@ export const STUDY_GROUPS: readonly StudyGroup[] = [
             {
                 study: "williams",
                 label: "%R",
-                name: "Williams %R (14)",
-                about: "How far the close is below the 14-bar high, 0 to −100; above −20 overbought, below −80 oversold.",
+                name: `Williams %R (${P.williams})`,
+                about: `How far the close is below the ${P.williams}-bar high, 0 to −100; above −${-WILLIAMS_BANDS[1]} overbought, below −${-WILLIAMS_BANDS[0]} oversold.`,
             },
             {
                 study: "cci",
                 label: "CCI",
-                name: "Commodity channel index (20)",
-                about: "The typical price's distance from its average in units of its usual deviation; beyond ±100 is unusual.",
+                name: `Commodity channel index (${P.cci})`,
+                about: `The typical price's distance from its average in units of its usual deviation; beyond ±${CCI_BANDS[1]} is unusual.`,
             },
         ],
     },
@@ -236,32 +244,32 @@ export const STUDY_GROUPS: readonly StudyGroup[] = [
             {
                 study: "bollinger",
                 label: "Bollinger",
-                name: "Bollinger Bands (20, 2)",
-                about: "A 20-bar average with bands 2 standard deviations either side; narrow bands often come before big moves.",
+                name: `Bollinger Bands (${P.bollinger.n}, ${P.bollinger.k})`,
+                about: `A ${P.bollinger.n}-bar average with bands ${P.bollinger.k} standard deviations either side; narrow bands often come before big moves.`,
             },
             {
                 study: "keltner",
                 label: "Keltner",
-                name: "Keltner channels (20, 2)",
-                about: "A 20-bar EMA with bands 2 ATRs either side: smoother than Bollinger Bands.",
+                name: `Keltner channels (${P.keltner.n}, ${P.keltner.k})`,
+                about: `A ${P.keltner.n}-bar EMA with bands ${P.keltner.k} ATRs either side: smoother than Bollinger Bands.`,
             },
             {
                 study: "donchian",
                 label: "Donchian",
-                name: "Donchian channels (20)",
-                about: "The highest high and lowest low of the last 20 bars; a close outside is a breakout.",
+                name: `Donchian channels (${P.donchian})`,
+                about: `The highest high and lowest low of the last ${P.donchian} bars; a close outside is a breakout.`,
             },
             {
                 study: "atr",
                 label: "ATR",
-                name: "Average true range (14)",
+                name: `Average true range (${P.atr})`,
                 about: "The average bar's range, gaps included, in price: a guide to stop distances.",
             },
             {
                 study: "volatility",
                 label: "Hist. vol.",
-                name: "Historical volatility (20)",
-                about: "The 20-bar standard deviation of moves, annualised in percent.",
+                name: `Historical volatility (${P.volatility})`,
+                about: `The ${P.volatility}-bar standard deviation of moves, annualised in percent.`,
             },
             {
                 study: "drawdown",
@@ -290,14 +298,14 @@ export const STUDY_GROUPS: readonly StudyGroup[] = [
             {
                 study: "mfi",
                 label: "MFI",
-                name: "Money flow index (14)",
-                about: "RSI weighted by volume, 0 to 100: over 80 overbought, under 20 oversold.",
+                name: `Money flow index (${P.mfi})`,
+                about: `RSI weighted by volume, 0 to 100: over ${STOCHASTIC_BANDS[1]} overbought, under ${STOCHASTIC_BANDS[0]} oversold.`,
             },
             {
                 study: "cmf",
                 label: "CMF",
-                name: "Chaikin money flow (20)",
-                about: "Volume weighted by where each close sits in its bar's range, over 20 bars: above 0 buying pressure, below selling.",
+                name: `Chaikin money flow (${P.cmf})`,
+                about: `Volume weighted by where each close sits in its bar's range, over ${P.cmf} bars: above 0 buying pressure, below selling.`,
             },
             {
                 study: "ad",

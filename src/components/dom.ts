@@ -2,7 +2,13 @@
 // a row of toggle buttons, a status line), and errorText() for user-facing messages. The other shared widgets have
 // their own files: ask() in dialog.ts and choiceMenu() in choice-menu.ts.
 
+import { clamp } from "../lib/math";
+
 const SVG_NS = "http://www.w3.org/2000/svg";
+
+const TINT_MAX = 62; // tint(): the tint at full strength, in percent of the element's colour
+
+export const PHONE = "(max-width: 760px)"; // layout.css's phone layout, for matchMedia
 type Attrs = Record<string, string>;
 
 // Text goes in with textContent only, never as HTML.
@@ -75,6 +81,22 @@ export function fold(title: string, open: boolean | Set<string>, ...content: Nod
 }
 
 // A polite live region for a screen's messages (loading, saved, errors).
+// A removable chip for a .chips list: its content, then a × that calls onRemove, which `removeLabel` describes.
+export function chip(
+    attrs: Attrs,
+    onRemove: () => void,
+    removeLabel: string,
+    ...content: (Node | string)[]
+): HTMLLIElement {
+    return el("li", attrs, ...content, button("×", onRemove, "quiet drop", { "aria-label": removeLabel }));
+}
+
+// Tints a heatmap tile or table cell by strength, 0 to 1, over a floor of `min` percent: its CSS mixes --heat
+// percent of its colour in.
+export function tint(node: HTMLElement, strength: number, min = 0): void {
+    node.style.setProperty("--heat", `${min + clamp(strength, 0, 1) * TINT_MAX}%`);
+}
+
 export const statusLine = (): HTMLParagraphElement =>
     el("p", { class: "status", role: "status", "aria-live": "polite" });
 

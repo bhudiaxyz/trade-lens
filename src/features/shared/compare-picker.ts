@@ -5,7 +5,7 @@
 import type { InstrumentSummary } from "../../data/watchlists";
 import { COMPARE_CLASSES } from "../../config/chart-options";
 import { choiceMenu } from "../../components/choice-menu";
-import { button, el } from "../../components/dom";
+import { chip, el } from "../../components/dom";
 
 // `id` names the menu's button, as choiceMenu() needs (a label with id `${id}-label`). `onChange` gets the picks,
 // in order, after each add or removal; `set` replaces what can be picked and what is.
@@ -28,7 +28,7 @@ export function comparePicker(
         sync();
         onChange(picked);
     });
-    const chips = el("ul", { class: "compare-chips", "aria-label": "Compared with" });
+    const chips = el("ul", { class: "chips compare-chips", "aria-label": "Compared with" });
     function sync(): void {
         const open = candidates.filter((i) => !picked.some((p) => p.id === i.id));
         menu.setChoices(
@@ -41,22 +41,17 @@ export function comparePicker(
         menu.button.disabled = full();
         chips.replaceChildren(
             ...picked.map((c, k) =>
-                el(
-                    "li",
+                chip(
                     { class: COMPARE_CLASSES[k] },
+                    () => {
+                        picked = picked.filter((x) => x !== c);
+                        sync();
+                        onChange(picked);
+                        menu.button.focus();
+                    },
+                    `Stop comparing with ${c.symbol}`,
                     el("span", { class: "key", "aria-hidden": "true" }),
-                    c.symbol,
-                    button(
-                        "×",
-                        () => {
-                            picked = picked.filter((x) => x !== c);
-                            sync();
-                            onChange(picked);
-                            menu.button.focus();
-                        },
-                        "quiet drop",
-                        { "aria-label": `Stop comparing with ${c.symbol}` }
-                    )
+                    c.symbol
                 )
             )
         );

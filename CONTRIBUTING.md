@@ -111,8 +111,10 @@ src/
     theme.css             colour variables for every theme, base elements (section 8)
     components.css        shared controls: fields and selects, buttons, toggles, folds, hints, choice menus; wordmark, emblem
     sign-in.css           signed-out screen
-    workspace.css         top bar, index ticker, watchlist rail, list views, quote rows, direction colours
+    workspace.css         top bar, index ticker, watchlist rail, quote rows, direction colours
+    lists.css             a list's views: view and sort bar, returns, correlation, heatmap, screener screens
     instrument.css        instrument panel, chart card, studies, comparisons, track record, history, stats, notes
+    chart.css             the SVG charts: price chart and panes, lines, marks, legends, pointer tools
     layout.css            breakpoints for the signed-in view (1180 px, 760 px)
     dialog.css            Settings, Help and the ask() dialogs
   lib/                    1. pure helpers, importing nothing
@@ -126,7 +128,8 @@ src/
     backtest.ts           trading each kind of signal on a chart, long only, against holding
     performance.ts        period returns, correlation and beta of daily moves, Sharpe ratio, signals' track record,
                           seasonality
-    daily.ts              DAILY_RANGE, RECENT_BARS, recentSignals(), strength(), a list row's figures (dailyStats())
+    daily.ts              DAILY_RANGE, RECENT_BARS, recentSignals(), strength(), risk() (ATR and its stop), a list
+                          row's figures (dailyStats())
     screener.ts           the screener's screens and its scan
     summary.ts            the technical summary's groups and rows
   data/                   3. everything that talks to Supabase
@@ -144,8 +147,8 @@ src/
                           with their change events
     url.ts                the open list and instrument in the URL and title
   components/             5. generic UI
-    dom.ts                el() and svg() builders; button(), statusLine(), toggles(), fold(), searchBox(),
-                          searchFilter(), typing(); error messages
+    dom.ts                el() and svg() builders; button(), chip(), tint(), statusLine(), toggles(), fold(),
+                          searchBox(), searchFilter(), typing(), PHONE; error messages
     dialog.ts             ask() in place of confirm() and prompt(); pagedDialog(), page(), menuItem() and
                           searchPage() for Settings and Help
     choice-menu.ts        a searchable popover list behind a button (Compare with, Settings' time zone)
@@ -175,10 +178,11 @@ src/
       csv.ts              Export CSV
     instrument/           the instrument panel
       panel.ts            its state and loading; the chart, range, Compare with, summary, risk and refresh
+      below-chart.ts      the signal track record and backtest, and seasonality (fetched the first time it's on)
       quote.ts            the quote line: price, today's move, the market time and currency
       study-toggles.ts    the indicator toggles, folded under "Indicators"
       keys.ts             the chart's keys: 1 to 9 and 0 for ranges, c for candles
-      tables.ts           range bars, stats grid, history, signal track record and backtest, technical summary, seasonality
+      tables.ts           range bars, stats grid, history, track record and backtest tables, technical summary, seasonality
       notes.ts            the notes card: the user's note and marked prices
     settings/             the Settings button and dialog, a section per menu row
       index.ts            the cog, the dialog and its menu
@@ -225,12 +229,13 @@ scripts/layers.ts         the layer check (section 9)
     | `WATCHLIST_NAME_MAX`                            | `data/watchlists.ts`      | matches the schema's CHECK                                                           |
     | `PROFILE_NAME_MAX`                              | `data/user-profile.ts`    | matches the schema's CHECK                                                           |
     | `NOTE_MAX`, `LEVELS_MAX`                        | `data/annotations.ts`     | match the schema's CHECKs                                                            |
-    | `QUARTER_BARS`, `YEAR_BARS`, `AHEAD_BARS`       | `analysis/performance.ts` | relative strength, correlation, beta, the track record                               |
-    | `DAILY_RANGE`, `RECENT_BARS`                    | `analysis/daily.ts`       | the rows, the screener and the panel's summary and risk rows                         |
+    | `QUARTER_BARS`, `AHEAD_BARS`                    | `analysis/performance.ts` | relative strength, correlation, the track record                                     |
+    | `DAILY_RANGE`, `RECENT_BARS`, `risk()`          | `analysis/daily.ts`       | the rows, the screener and the panel's summary and risk rows                         |
     | `SUMMARY_GROUPS`                                | `analysis/summary.ts`     | the summary's groups, Settings' checkboxes, the saved preference                     |
     | `benchmarkIn()`                                 | `state/preferences.ts`    | the rows' relative strength, the screener's leaders, the summary's benchmark         |
     | `COMPARE_CLASSES`                               | `config/chart-options.ts` | the chart's comparison lines, the picker's chips and their limit, the saved defaults |
-    | `PERIODS`                                       | `analysis/indicators.ts`  | the maths and the chart labels                                                       |
+    | `PERIODS` and the bands, `YEAR_BARS`            | `analysis/indicators.ts`  | the maths, the study and signal labels, annualising, beta                            |
+    | `tint()`, `chip()`, `PHONE`                     | `components/dom.ts`       | the heatmap, correlation and seasonality tints; the comparison and price chips       |
     | `DAY_S`, `isIntraday()`                         | `analysis/indicators.ts`  | see below                                                                            |
     | `W`, `LEFT`, `RIGHT`, `TOP`                     | `charts/shared.ts`        | the price chart and its panes, so their time axes line up                            |
 

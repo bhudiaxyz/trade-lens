@@ -6,7 +6,7 @@
     color: var(--text);
     background: var(--deck);
     border: 1px solid var(--rule);
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
     box-shadow: 0 24px 60px var(--shadow);
 }
 

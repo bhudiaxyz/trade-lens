@@ -5,11 +5,11 @@
 import type { Quote } from "../data/market";
 import { change, direction, percent, ratio } from "../lib/format";
 import type { Point } from "./bars";
-import { strength } from "./daily";
+import { risk, strength } from "./daily";
 import {
     ADX_TREND,
     adx,
-    atr,
+    bandWidth,
     bollinger,
     cmf,
     drawdown,
@@ -24,9 +24,10 @@ import {
     stochastic,
     supertrend,
     volatility,
+    YEAR_BARS,
 } from "./indicators";
-import { beta, correlation, PERIOD_LABELS, periodReturn, QUARTER_BARS, sharpe, YEAR_BARS } from "./performance";
-import { type Signal, signalLabel, SQUEEZE_BARS } from "./signals";
+import { beta, correlation, PERIOD_LABELS, periodReturn, QUARTER_BARS, sharpe } from "./performance";
+import { type Signal, signalLabel, squeezed } from "./signals";
 
 // The groups, in order; Settings > Charts picks which start open. Those after Performance are named as the
 // indicator menus.
@@ -119,17 +120,14 @@ export function summaryRows(
     const vola = group("Volatility");
     const vol = volatility(closes, YEAR_BARS).at(-1);
     if (vol != null) vola.push([`Volatility, ${PERIODS.volatility} days`, `${vol.toFixed(1)}% a year`]);
-    const at = atr(highs, lows, closes).at(-1);
-    if (at != null && last) vola.push([`ATR ${PERIODS.atr}, of the price`, `${((at / last) * 100).toFixed(1)}%`]);
+    const rk = risk(daily);
+    if (rk) vola.push([`ATR ${PERIODS.atr}, of the price`, `${(rk.share * 100).toFixed(1)}%`]);
     const bb = bollinger(closes);
     const [up, low] = [bb.upper.at(-1), bb.lower.at(-1)];
     if (up != null && low != null) {
-        const width = bb.mid.map((mid, i) => (mid ? ((bb.upper[i] as number) - (bb.lower[i] as number)) / mid : null));
-        const past = width.slice(-SQUEEZE_BARS - 1, -1);
-        const now = width[width.length - 1] as number;
-        const squeezed = past.length === SQUEEZE_BARS && past.every((w) => w != null && now <= w);
+        const tight = squeezed(bandWidth(bb), closes.length - 1);
         const where = last > up ? "Above the upper band" : last < low ? "Below the lower band" : "Inside the bands";
-        vola.push(["Bollinger Bands", squeezed ? `${where}, squeezed` : where]);
+        vola.push(["Bollinger Bands", tight ? `${where}, squeezed` : where]);
     }
     const year = closes.slice(-YEAR_BARS);
     const drop = Math.min(...drawdown(year).map((v) => v ?? 0));
